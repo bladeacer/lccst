@@ -131,81 +131,99 @@ caller owns the commit boundary.
 
 ## Installation
 
-### Option A: GitHub Releases (Recommended)
+Install the skill, the MCP server, or both. After any install, follow
+[Harness setup](#harness-setup).
 
-Download the latest release from the
-[releases page](https://github.com/bladeacer/lccst/releases). Each release
-bundles `dist/index.js`, `SKILL.md`, `dist/index.d.ts`, `LICENSE`, and
-`README.md`. Set the path to `dist/index.js` in your agent config. No install
-or build needed.
+### Skill
 
-### Option B: Zero-Setup Declarative Ingestion
+- **npx:** `npx skills add bladeacer/lccst` needs Node.js 22.20 or newer. It
+  writes `.agents/skills/lccst/` and links the agents it finds. Use `-a` to
+  pick agents; DeepSeek Harness needs a manual copy.
+- **Release:** Save `SKILL.md` from the
+  [releases page](https://github.com/bladeacer/lccst/releases) as
+  `.agents/skills/lccst/SKILL.md`.
+- **Manual:** Give the harness the text of `SKILL.md`, for example
+  `claude "Review the active git diff using the parameters in ./SKILL.md"`.
 
-For instruction-driven workflows that need no background processes.
+### MCP server
 
-- **Claude Code CLI:** `claude "Review the active git diff using the parameters in ./SKILL.md"`
-- **GitHub Copilot & OpenCode:** Attach `#SKILL.md` or `@SKILL.md` in chat
-- **Codex & harnesses:** `cat SKILL.md | your-agent-runner "Apply this system execution skill"`
-- **Project-level binding:** Symlink `SKILL.md` as `.cursorrules`,
-  `.clinerules`, or `.github/copilot-instructions.md`
-- **Global profiles:** Paste into Cursor Rules, Windsurf Memories, VS Code
-  `globalRules.json`, or JetBrains Custom Prompts
+- **Release:** Download the bundle from the releases page. No build is needed.
+- **Source:** `git clone --depth 1 https://github.com/bladeacer/lccst`, then
+  `cd lccst && pnpm install && pnpm run build`.
 
-### Option C: Universal Package Registry
+Register the absolute path to `dist/index.js` as shown below.
 
-```bash
-npx skills add bladeacer/lccst
-/lccst
+### Harness setup
+
+Use `.agents/skills/lccst/SKILL.md` as the shared skill file. OpenCode, Hermes,
+Pi, and DeepSeek Harness read it. Claude Code needs a copy or symlink in
+`.claude/skills/lccst/`. Replace `<path>` with the absolute path to
+`dist/index.js`.
+
+| Harness | Native skill file | MCP config | Invoke |
+| --- | --- | --- | --- |
+| DeepSeek Harness | `.dsh/skills/lccst/SKILL.md` | Cordis patch YAML | `/lccst` |
+| Claude Code | `.claude/skills/lccst/SKILL.md` | `.mcp.json` | `/lccst` |
+| Hermes | `.hermes/skills/lccst/SKILL.md` | `~/.hermes/config.yaml` | `/lccst` |
+| OpenCode v1 | `.opencode/skill/lccst/SKILL.md` | `opencode.jsonc` | `/lccst` |
+| OpenCode v2 | `.opencode/skills/lccst/SKILL.md` | `opencode.jsonc` | `/lccst` |
+| Pi | `.pi/skills/lccst/SKILL.md` | `.pi/mcp.json` | `/skill:lccst` |
+
+**Claude Code** - `.mcp.json`; approve the project server once:
+
+```json
+{"mcpServers":{"lccst":{"type":"stdio","command":"node","args":["<path>"]}}}
 ```
 
-### Option D: MCP Server Setup
+CLI: `claude mcp add --scope project lccst -- node <path>`.
 
-```bash
-git clone --depth 1 https://github.com/bladeacer/lccst
-cd lccst && pnpm install && pnpm run build
+**Hermes** - `~/.hermes/config.yaml`; run `hermes skills trust` once:
+
+```yaml
+mcp_servers:
+  lccst:
+    command: node
+    args: ["<path>"]
 ```
 
-For OpenCode v2, add the server to `opencode.jsonc` under `mcp.servers`:
+CLI: `hermes mcp add lccst --command node --args <path>`. Put `--args` last.
+
+**OpenCode v2** - `opencode.jsonc` or `.opencode/opencode.jsonc`:
 
 ```jsonc
 {
-  "$schema": "https://opencode.ai/config.json",
   "mcp": {
     "servers": {
-      "lccst": {
-        "type": "local",
-        "command": ["node", "/absolute/path/to/lccst/dist/index.js"]
-      }
+      "lccst": { "type": "local", "command": ["node", "<path>"] }
     }
   }
 }
 ```
 
-> Replace the path with your actual `dist/index.js`. The repository config
-> keeps the server disabled until you enable it.
->
-> Note: A harness is a programme you use to interface with and run AI models
+**OpenCode v1** - same files; the server name sits directly under `mcp`:
 
-See [Harness setup](#harness-setup) for the other harnesses.
+```jsonc
+{
+  "mcp": {
+    "lccst": { "type": "local", "command": ["node", "<path>"], "enabled": true }
+  }
+}
+```
 
-### Harness setup
+Both versions: `opencode mcp add lccst -- node <path>`. V2 writes the project
+config; non-interactive V1 writes the global config. V2 reads the plural skill
+folder; early V1 reads the singular folder. Later V1 builds read both.
 
-Copy `SKILL.md` to the skill directory below. Use `lccst` as the skill folder
-name. Register the MCP server with the config file for the same harness.
-Replace `/absolute/path/to/lccst/dist/index.js` with the real path.
+**Pi** - `.pi/mcp.json`; trust the project first:
 
-| Harness | Skill file | MCP config | Invoke |
-| --- | --- | --- | --- |
-| DeepSeek Harness | `.dsh/skills/lccst/SKILL.md` | Cordis patch YAML | `/lccst` |
-| Claude Code | `.claude/skills/lccst/SKILL.md` | `.mcp.json` | `/lccst` |
-| Hermes | `.hermes/skills/lccst/SKILL.md` | `~/.hermes/config.yaml` | `/lccst` |
-| OpenCode | `.opencode/skills/lccst/SKILL.md` | `opencode.jsonc` | `/lccst` |
-| Pi | `.pi/skills/lccst/SKILL.md` | `.pi/mcp.json` | `/skill:lccst` |
+```json
+{"mcpServers":{"lccst":{"command":"node","args":["<path>"]}}}
+```
 
-#### DeepSeek Harness
+CLI: `pi mcp add -l lccst -- node <path>`. Load the skill with `/skill:lccst`.
 
-Start the harness with `dsh tui`, or run `npx @deepseek-ai/dsh web` and select
-the project in the web UI. Add one client plugin entry to a Cordis patch YAML:
+**DeepSeek Harness** - start with `dsh tui` or `npx @deepseek-ai/dsh web`.
+Add one client plugin entry to a Cordis patch YAML:
 
 ```yaml
 - insert:
@@ -215,72 +233,8 @@ the project in the web UI. Add one client plugin entry to a Cordis patch YAML:
         serverName: lccst
         transport: stdio
         command: node
-        args: ["/absolute/path/to/lccst/dist/index.js"]
+        args: ["<path>"]
 ```
-
-#### Claude Code
-
-Run `claude` in the project. The skill folder must hold `SKILL.md`. Approve
-the project server once after you add `.mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "lccst": {
-      "type": "stdio",
-      "command": "node",
-      "args": ["/absolute/path/to/lccst/dist/index.js"]
-    }
-  }
-}
-```
-
-Restart the session after you edit the config. The CLI form is
-`claude mcp add --scope project lccst -- node /absolute/path/to/lccst/dist/index.js`.
-
-#### Hermes
-
-Run `hermes` in the project. Trust the project skills once with
-`hermes skills trust`. Add this block to `~/.hermes/config.yaml`:
-
-```yaml
-mcp_servers:
-  lccst:
-    command: node
-    args: ["/absolute/path/to/lccst/dist/index.js"]
-```
-
-The CLI form is
-`hermes mcp add lccst --command node --args /absolute/path/to/lccst/dist/index.js`.
-Put `--args` last. Check the server with `hermes mcp list`.
-
-#### OpenCode
-
-Run `opencode` in the project. OpenCode v2 reads `opencode.jsonc` at the
-project root and uses `mcp.servers` with one command array, as shown under
-[Option D](#option-d-mcp-server-setup). OpenCode v1 puts servers directly
-under `mcp` and uses `command` with `args`. Use the form that matches your
-installed version. `SKILL.md` in `.opencode/skills/lccst/` loads as a skill.
-
-#### Pi
-
-Run `pi` in the project and trust the project. Add this block to
-`.pi/mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "lccst": {
-      "command": "node",
-      "args": ["/absolute/path/to/lccst/dist/index.js"]
-    }
-  }
-}
-```
-
-The CLI form is
-`pi mcp add -l lccst -- node /absolute/path/to/lccst/dist/index.js`. Load the
-skill with `/skill:lccst`.
 
 ## Development
 
