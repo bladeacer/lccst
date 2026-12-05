@@ -30,6 +30,7 @@ export declare function declaresMiseTask(root: string, kind: ProjectStep): boole
 export declare function declaresJustRecipe(root: string, kind: ProjectStep): boolean;
 /** Say whether a Taskfile.yml declares the task under its tasks table. */
 export declare function declaresTaskfileTask(root: string, kind: ProjectStep): boolean;
+/** Resolve the command for one step through the Tooling Ladder. */
 export declare function resolveCommand(root: string, kind: ProjectStep): string[] | null;
 /** The most evidence paths that one reply lists. The count is always exact. */
 export declare const COMPLIANCE_EVIDENCE_LIMIT = 10;

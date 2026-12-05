@@ -236,6 +236,19 @@ Add one client plugin entry to a Cordis patch YAML:
         args: ["<path>"]
 ```
 
+### From another project's AGENTS.md
+
+An agent in a sibling project can invoke lccst without a host install. Point
+that project's `AGENTS.md` at `../lccst/SKILL.md` for verification and commit
+clustering, and at `../jh/SKILL.md` for planning, implementation, and version
+and commit message guidance. Read those local paths when no skill loader is
+available. A harness-installed skill or MCP server takes priority over the
+local files.
+
+> Of course, this works wherever the project or lccst is located in your filesystem.
+> 
+> You just have to adjust file paths accordingly.
+
 ## Development
 
 Read `AGENTS.md` for build/test commands, deliverable tiers, and structural invariants.

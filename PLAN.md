@@ -9,9 +9,9 @@ Files:
 - edit `../adacovex/AGENTS.md`
 - edit `../Ada_CRDT/AGENTS.md`
 
-- [ ] Add a README section for invoking lccst from another project's AGENTS.md.
-- [ ] Fall back to `../lccst` when no skill is available.
-- [ ] Point both sibling AGENTS.md files at `../lccst` and `../jh`.
+- [x] Add a README section for invoking lccst from another project's AGENTS.md.
+- [x] Fall back to `../lccst` when no skill is available.
+- [x] Point both sibling AGENTS.md files at `../lccst` and `../jh`.
 
 ### feat(tooling): Add a fallback for unknown languages
 
@@ -20,9 +20,9 @@ Files:
 - edit `src/index.ts`
 - edit `scripts/test-swarm-unit.ts`
 
-- [ ] Describe the manifest and lockfile fallback in SKILL.md.
-- [ ] Resolve a command from a lockfile when no runner or manifest matches.
-- [ ] Add a unit test for the fallback.
+- [x] Describe the manifest and lockfile fallback in SKILL.md.
+- [x] Resolve a command from a lockfile when no runner or manifest matches.
+- [x] Add a unit test for the fallback.
 
 ### docs(readme): Align README style with jh
 
