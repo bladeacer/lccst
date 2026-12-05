@@ -115,6 +115,67 @@ export function detectProject(root: string): ProjectInfo {
   return { type: "unknown", manifest: "", testCommand: [] };
 }
 
+interface LockfileInfo {
+  lockfile: string;
+  commands: Partial<Record<ProjectStep, string[]>>;
+}
+
+const LOCKFILE_PRIORITY: LockfileInfo[] = [
+  {
+    lockfile: "Cargo.lock",
+    commands: { test: ["cargo", "test"], format: ["cargo", "fmt"], lint: ["cargo", "clippy"], build: ["cargo", "build"] },
+  },
+  {
+    lockfile: "go.sum",
+    commands: { test: ["go", "test", "./..."], format: ["gofmt", "-l", "."], lint: ["go", "vet", "./..."], build: ["go", "build", "./..."] },
+  },
+  {
+    lockfile: "pnpm-lock.yaml",
+    commands: { test: ["pnpm", "test"], format: ["pnpm", "run", "format"], lint: ["pnpm", "run", "lint"], build: ["pnpm", "run", "build"] },
+  },
+  {
+    lockfile: "package-lock.json",
+    commands: { test: ["npm", "test"], format: ["npm", "run", "format"], lint: ["npm", "run", "lint"], build: ["npm", "run", "build"] },
+  },
+  {
+    lockfile: "yarn.lock",
+    commands: { test: ["yarn", "test"], format: ["yarn", "format"], lint: ["yarn", "lint"], build: ["yarn", "build"] },
+  },
+  {
+    lockfile: "bun.lock",
+    commands: { test: ["bun", "test"], format: ["bun", "run", "format"], lint: ["bun", "run", "lint"], build: ["bun", "run", "build"] },
+  },
+  {
+    lockfile: "uv.lock",
+    commands: { test: ["uv", "run", "pytest"], format: ["uv", "run", "ruff", "format"], lint: ["uv", "run", "ruff", "check"] },
+  },
+  {
+    lockfile: "poetry.lock",
+    commands: { test: ["poetry", "run", "pytest"], format: ["poetry", "run", "ruff", "format"], lint: ["poetry", "run", "ruff", "check"] },
+  },
+  {
+    lockfile: "mix.lock",
+    commands: { test: ["mix", "test"], format: ["mix", "format"], build: ["mix", "compile"] },
+  },
+  {
+    lockfile: "Gemfile.lock",
+    commands: { test: ["bundle", "exec", "rake"], lint: ["bundle", "exec", "rubocop"] },
+  },
+  { lockfile: "composer.lock", commands: { test: ["composer", "test"] } },
+  {
+    lockfile: "deno.lock",
+    commands: { test: ["deno", "task", "test"], format: ["deno", "fmt"], lint: ["deno", "lint"], build: ["deno", "task", "build"] },
+  },
+  { lockfile: "gradle.lockfile", commands: { test: ["gradle", "test"], build: ["gradle", "build"] } },
+];
+
+function detectLockfile(root: string): LockfileInfo | null {
+  for (const entry of LOCKFILE_PRIORITY) {
+    if (fs.existsSync(path.join(root, entry.lockfile))) return entry;
+  }
+  return null;
+}
+
 // --- Native tooling discovery (Makefile, package scripts, shell utils) --
 export interface TaskRunnerInfo {
   mise: boolean;
@@ -250,6 +311,7 @@ export function declaresTaskfileTask(root: string, kind: ProjectStep): boolean {
   return new RegExp(`^\\s+${kind}\\s*:(\\s|$)`, "m").test(text);
 }
 
+/** Resolve the command for one step through the Tooling Ladder. */
 export function resolveCommand(root: string, kind: ProjectStep): string[] | null {
   // Task runners first: a runner wins only when its file exists in the root
   // and declares the task. A runner file that declares no task is skipped,
@@ -270,9 +332,12 @@ export function resolveCommand(root: string, kind: ProjectStep): string[] | null
   // A Makefile manifest won above only when the target exists. When the
   // target is missing, `make <kind>` cannot succeed, so fall through.
   if (cmd && cmd.length > 0 && project.type !== "makefile") return cmd;
-  // Tooling Ladder completion: when the manifest names no command for this
-  // step, use a package.json script of the same name, then a scripts/ helper
-  // of the same name. A Makefile target already won above.
+  // A lockfile names the tool when no runner or manifest names a command.
+  const lockCommand = detectLockfile(root)?.commands[kind];
+  if (lockCommand && lockCommand.length > 0) return lockCommand;
+  // Tooling Ladder completion: when no runner, manifest, or lockfile names a
+  // command, use a package.json script of the same name, then a scripts/
+  // helper of the same name. A Makefile target already won above.
   const scripts = listPackageScripts(root);
   if (scripts[kind]) return ["pnpm", "run", kind];
   const helper = listShellScripts(root).find(s => {

@@ -369,6 +369,14 @@ withTempDir((dir) => {
   assert(cmd?.join(" ") === "bash scripts/lint.sh", "scripts helper fills a missing manifest command");
 });
 
+withTempDir((dir) => {
+  fs.writeFileSync(path.join(dir, "mix.exs"), "defmodule App.MixProject do end\n");
+  fs.writeFileSync(path.join(dir, "mix.lock"), "%{}\n");
+  assert(resolveCommand(dir, "test")?.join(" ") === "mix test", "lockfile fallback for an unknown manifest");
+  assert(resolveCommand(dir, "format")?.join(" ") === "mix format", "lockfile fallback format command");
+  assert(resolveCommand(dir, "lint") === null, "lockfile without a lint command names none");
+});
+
 // -- Task runners must declare the task -------------------------------
 withTempDir((dir) => {
   fs.writeFileSync(path.join(dir, "mise.toml"), "[tasks.test]\ncommand = \"pytest\"\n");
