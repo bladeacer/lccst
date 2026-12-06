@@ -160,4 +160,37 @@ export interface ProtocolCommand {
     description: string;
     args: string[];
 }
+/**
+ * Cross-skill calls that lccst declares to jh, keyed by lccst command.
+ *
+ * The entries mirror the table in SKILL.md. An empty list names a command
+ * that makes no call into jh. Calls are skill-level guidance unless the
+ * tool payload names an `jh` field.
+ */
+export declare const LCCST_TO_JH: Readonly<Record<string, readonly string[]>>;
+/** Options for one call into jh. */
+export interface JhCallOptions {
+    /** Workspace path passed to jh. */
+    path?: string;
+    /** Use jh check in audit-only mode so it never calls lccst back. */
+    auditOnly?: boolean;
+    /** Preview a state-changing jh command. */
+    dryRun?: boolean;
+}
+/**
+ * Build the arguments of one MCP call into jh.
+ *
+ * The caller marker and call depth enforce the one-hop rule. A check call
+ * defaults to audit-only mode.
+ */
+export declare function jhCallArguments(command: string, options?: JhCallOptions): Record<string, unknown>;
+/**
+ * Invoke one jh MCP tool through the local server, or report absence.
+ *
+ * `null` means that jh is not installed. The caller keeps its local
+ * behaviour in that case.
+ */
+export declare function invokeJh(command: string, options?: JhCallOptions): Promise<unknown | null>;
+/** Read the jh tool envelope from one reply, or null when jh is absent. */
+export declare function jhEnvelope(reply: unknown): Record<string, unknown> | null;
 export declare const PROTOCOL_COMMANDS: ProtocolCommand[];

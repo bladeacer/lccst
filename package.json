@@ -11,6 +11,7 @@
     "start": "node dist/index.js",
     "watch": "tsc --watch",
     "test:mcp": "pnpm run build && tsx scripts/test-connection.ts",
+    "test:cross": "pnpm run build && tsx scripts/test-cross-skill.ts",
     "test:swarm": "tsx scripts/test-swarm-unit.ts",
     "test:telemetry": "tsx scripts/test-telemetry-usage.ts",
     "test:picker": "tsx scripts/test-benchmark-picker.ts",
@@ -19,7 +20,7 @@
     "test:e2e": "tsx scripts/test-telemetry-e2e.ts",
     "test:sanity": "tsx scripts/test-bench-sanity.ts",
     "test:bench-run": "python3 scripts/test-bench-run.py",
-    "test": "pnpm run test:swarm && pnpm run test:telemetry && pnpm run test:picker && pnpm run test:report && pnpm run test:picker-tty && pnpm run test:mcp && pnpm run test:bench-run",
+    "test": "pnpm run test:cross && pnpm run test:swarm && pnpm run test:telemetry && pnpm run test:picker && pnpm run test:report && pnpm run test:picker-tty && pnpm run test:mcp && pnpm run test:bench-run",
     "bench:list": "tsx scripts/benchmark-picker.ts --list",
     "bump": "tsx scripts/bump-version.ts"
   },

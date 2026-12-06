@@ -179,6 +179,27 @@ Each commit runs the declared test command. An intermediate commit never leaves
 a failing test. For commit message wording, lccst follows the jh standard when
 jh is installed. Without jh, lccst suggests a conventional commit subject.
 
+## Working with jh
+
+lccst is the deterministic gatekeeper for verification. jh plans the work,
+owns the version, and suggests commit messages. Each skill works on its own.
+Both work well together by design.
+
+`SKILL.md` holds the call map. `/init` reads jh `/version`. `/audit`,
+`/verify`, and `/compliance` ask jh for an audit-only `/check`. `/swarm`
+previews jh `/plan`, `/check`, and `/clear`. `/version` reports both tool
+versions without a cross-call. `/tooling`, `/lint`, `/format`, `/test`, and
+`/build` stay local. Each cross-call passes a `caller` marker and a `callDepth`
+of `1`. A callee never calls back at that depth. Without jh, each call is a
+no-op and the reply keeps its local fields.
+
+This is lighter than a framework that owns the workspace. `PLAN.md` and Git
+history stay human-readable and editable. Plain-text conventions give graceful
+degradation and no lock-in. The end goal is small diffs, bounded versions, and
+human control. Both repos dogfood lccst and jh while they are developed.
+
+For more details, see the [jh repository](https://github.com/bladeacer/jh).
+
 ## Runtime Modes
 
 ### Bare Skill Mode

@@ -5,7 +5,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
-import { execFileSync } from "child_process";
+import { execFileSync, spawn } from "child_process";
 
 // --- Structured JSON envelope ------------------------------------
 interface Envelope {
@@ -797,6 +797,7 @@ server.registerTool("init", {
   const state = new SwarmState(target);
   state.write({ phase: "init", mode });
   logEvent(target, { event: "init", project: env.project.type, manifest: env.project.manifest, mode });
+  const jh = await jhCall("version");
 
   return envelope("/init", {
     target,
@@ -811,6 +812,7 @@ server.registerTool("init", {
     mode,
     mode_enforcement: "caller_duty",
     guidance: [...WEAK_MODEL_GUIDANCE],
+    ...(jh ? { jh } : {}),
     ...(state.warnings.length > 0 ? { state_warnings: state.warnings } : {}),
   }, "Run /swarm to begin execution.");
 });
@@ -832,6 +834,7 @@ server.registerTool("audit", {
   const mode = args?.mode ?? "strict";
   const state = new SwarmState(target);
   logEvent(target, { event: "audit_start", mode });
+  const jh = await jhCall("check", { path: target, auditOnly: true });
 
   const changes = gitChanges(target);
   if (!changes.ok) {
@@ -840,7 +843,13 @@ server.registerTool("audit", {
   state.write({ phase: "audit", mode });
 
   if (changes.staged.length === 0 && changes.unstaged.length === 0 && changes.untracked.length === 0) {
-    return envelope("/audit", { phase: "clean", path: target, mode, mode_enforcement: "caller_duty" }, "Working tree clean.");
+    return envelope("/audit", {
+      phase: "clean",
+      path: target,
+      mode,
+      mode_enforcement: "caller_duty",
+      ...(jh ? { jh } : {}),
+    }, "Working tree clean.");
   }
 
   const stagedClusters = clusterHunks(changes.staged);
@@ -864,6 +873,7 @@ server.registerTool("audit", {
     mode,
     mode_enforcement: "caller_duty",
     guidance: [...WEAK_MODEL_GUIDANCE],
+    ...(jh ? { jh } : {}),
     ...(state.warnings.length > 0 ? { state_warnings: state.warnings } : {}),
   }, "Review the commit plan above. Stage each cluster and commit it; the server does not commit.");
 });
@@ -922,6 +932,12 @@ server.registerTool("swarm", {
     state.write({ phase: "swarm_cluster", clusters: clusterPlan.map(c => c.suggestion), mode });
   }
   logEvent(target, { event: "swarm_cluster", clusters: clusterPlan.length, dryRun });
+  const jhResults = {
+    plan: await jhCall("plan", { path: target }),
+    check: await jhCall("check", { path: target, auditOnly: true }),
+    clear: await jhCall("clear", { path: target, dryRun: true }),
+  };
+  const hasJh = Object.values(jhResults).some((value) => value !== null);
 
   return envelope("/swarm", {
     phase: "swarm_cluster",
@@ -936,6 +952,7 @@ server.registerTool("swarm", {
     mode,
     mode_enforcement: "caller_duty",
     commit_boundary: "The server does not commit. The caller stages each cluster and creates the atomic commit.",
+    ...(hasJh ? { jh: jhResults } : {}),
     ...(state.warnings.length > 0 ? { state_warnings: state.warnings } : {}),
   }, dryRun
     ? "Dry-run complete. No state persisted. Stage each cluster and commit it."
@@ -1099,12 +1116,14 @@ server.registerTool("verify", {
   const report = runVerifySteps(target, dryRun);
   const state = new SwarmState(target);
   state.clear();
+  const jh = await jhCall("check", { path: target, auditOnly: true });
   return envelope("/verify", {
     dry_run: dryRun,
     steps: report.results,
     failures: report.failures,
     mode,
     mode_enforcement: "caller_duty",
+    ...(jh ? { jh } : {}),
     ...(state.warnings.length > 0 ? { state_warnings: state.warnings } : {}),
   }, report.failures === 0 ? "PASS" : `Fix the ${report.failures} failing step(s), then run /verify again.`);
 });
@@ -1121,6 +1140,7 @@ server.registerTool("compliance", {
   }
   const report = auditCompliance(target);
   logEvent(target, { event: "compliance_audit", report });
+  const jh = await jhCall("check", { path: target, auditOnly: true });
   return envelope("/compliance", {
     must_have: {
       unit_tests: report.mustHave.unitTests,
@@ -1136,6 +1156,7 @@ server.registerTool("compliance", {
       changelog: report.niceToHave.changelog,
       changelog_evidence: report.niceToHave.changelogPaths,
     },
+    ...(jh ? { jh } : {}),
   }, "Audit complete.");
 });
 
@@ -1150,7 +1171,15 @@ description: "Report the lccst protocol and server version.",
     const pkg = JSON.parse(fs.readFileSync(path.resolve(ROOT, "package.json"), "utf-8"));
     pkgVersion = pkg.version ?? "(unknown)";
   } catch { /* ignore */ }
-  return envelope("/version", { version: pkgVersion }, `lccst v${pkgVersion}`);
+  let jhVersion = "(not installed)";
+  try {
+    const jhPkg = JSON.parse(fs.readFileSync(path.resolve(ROOT, "..", "jh", "package.json"), "utf-8"));
+    jhVersion = jhPkg.version ?? jhVersion;
+  } catch { /* ignore */ }
+  return envelope("/version", {
+    version: pkgVersion,
+    jh_version: jhVersion,
+  }, `lccst v${pkgVersion}; jh v${jhVersion}`);
 });
 
 // --- Protocol command definitions ----------------------------------
@@ -1158,6 +1187,156 @@ export interface ProtocolCommand {
   name: string;
   description: string;
   args: string[];
+}
+
+/**
+ * Cross-skill calls that lccst declares to jh, keyed by lccst command.
+ *
+ * The entries mirror the table in SKILL.md. An empty list names a command
+ * that makes no call into jh. Calls are skill-level guidance unless the
+ * tool payload names an `jh` field.
+ */
+export const LCCST_TO_JH: Readonly<Record<string, readonly string[]>> = {
+  "/init": ["/jh:version"],
+  "/audit": ["/jh:check"],
+  "/swarm": ["/jh:plan", "/jh:check", "/jh:clear"],
+  "/tooling": [],
+  "/lint": [],
+  "/format": [],
+  "/test": [],
+  "/build": [],
+  "/verify": ["/jh:check"],
+  "/compliance": ["/jh:check"],
+  "/version": [],
+};
+
+/** Options for one call into jh. */
+export interface JhCallOptions {
+  /** Workspace path passed to jh. */
+  path?: string;
+  /** Use jh check in audit-only mode so it never calls lccst back. */
+  auditOnly?: boolean;
+  /** Preview a state-changing jh command. */
+  dryRun?: boolean;
+}
+
+/**
+ * Build the arguments of one MCP call into jh.
+ *
+ * The caller marker and call depth enforce the one-hop rule. A check call
+ * defaults to audit-only mode.
+ */
+export function jhCallArguments(command: string, options: JhCallOptions = {}): Record<string, unknown> {
+  const args: Record<string, unknown> = { caller: "lccst", callDepth: 1 };
+  if (options.path !== undefined) args.path = options.path;
+  if (command === "check") args.auditOnly = options.auditOnly ?? true;
+  if (options.dryRun !== undefined) args.dryRun = options.dryRun;
+  return args;
+}
+
+/** Resolve the local jh MCP server, or return null when jh is absent. */
+function jhServerPath(): string | null {
+  const configured = process.env.LCCST_JH_PATH?.trim();
+  if (configured?.toLowerCase() === "none") return null;
+  const candidates = configured
+    ? [path.resolve(configured), path.resolve(ROOT, "..", "jh", "dist", "index.js")]
+    : [path.resolve(ROOT, "..", "jh", "dist", "index.js")];
+  return candidates.find((candidate) => fs.existsSync(candidate)) ?? null;
+}
+
+/**
+ * Invoke one jh MCP tool through the local server, or report absence.
+ *
+ * `null` means that jh is not installed. The caller keeps its local
+ * behaviour in that case.
+ */
+export async function invokeJh(
+  command: string,
+  options: JhCallOptions = {},
+): Promise<unknown | null> {
+  const server = jhServerPath();
+  if (!server) return null;
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [server], { stdio: ["pipe", "pipe", "pipe"] });
+    let buffer = "";
+    let settled = false;
+    const timer = setTimeout(() => finish(new Error("jh call timed out")), 20000);
+    const finish = (error: Error | null, value?: unknown) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      child.kill();
+      if (error) reject(error);
+      else resolve(value);
+    };
+    child.stdout.setEncoding("utf-8");
+    child.stdout.on("data", (chunk: string) => {
+      buffer += chunk;
+      let end = buffer.indexOf("\n");
+      while (end >= 0 && !settled) {
+        const line = buffer.slice(0, end).trim();
+        buffer = buffer.slice(end + 1);
+        if (line) {
+          try {
+            const frame = JSON.parse(line) as { id?: number };
+            if (frame.id === 2) {
+              finish(null, frame);
+              return;
+            }
+          } catch {
+            // A non-JSON line is a server log, not a reply frame.
+          }
+        }
+        end = buffer.indexOf("\n");
+      }
+    });
+    child.on("error", (error) => finish(error));
+    child.on("exit", () => finish(new Error("jh call ended without a reply")));
+    child.stdin.on("error", (error) => finish(error));
+    child.stderr.resume();
+    child.stdin.write(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: "lccst", version: "4.9.0" },
+        },
+      }) + "\n",
+    );
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+    child.stdin.write(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: command, arguments: jhCallArguments(command, options) },
+      }) + "\n",
+    );
+  });
+}
+
+/** Read the jh tool envelope from one reply, or null when jh is absent. */
+export function jhEnvelope(reply: unknown): Record<string, unknown> | null {
+  if (!reply || typeof reply !== "object") return null;
+  const result = (reply as { result?: { structuredContent?: unknown } }).result;
+  if (!result || typeof result !== "object") return null;
+  const envelope = (result as { structuredContent?: unknown }).structuredContent;
+  if (!envelope || typeof envelope !== "object") return null;
+  const value = envelope as Record<string, unknown>;
+  if (value.success === false) return null;
+  return value;
+}
+
+/** Invoke jh and read its envelope, or report absence as null. */
+async function jhCall(command: string, options: JhCallOptions = {}): Promise<unknown | null> {
+  try {
+    return jhEnvelope(await invokeJh(command, options));
+  } catch {
+    return null;
+  }
 }
 
 export const PROTOCOL_COMMANDS: ProtocolCommand[] = [

@@ -138,6 +138,30 @@ manual step. Do not wait for a tool that the host does not provide.
 Run a command on its own or use it as a step in `/swarm` or `/verify`. Do not
 infer a different command from a request that names no command.
 
+## Cross-command calls
+
+lccst calls jh when both skills are available. The calls follow one rule: one
+hop only. A command that lccst calls must not call lccst again at that depth.
+
+| lccst command | jh command | Purpose |
+| --- | --- | --- |
+| `/init` | `/jh:version` | Project and version context. |
+| `/audit` | `/jh:check` | Plan audit in audit-only mode. |
+| `/swarm` | `/jh:plan`, `/jh:check`, `/jh:clear` | Plan, check, and clear guidance. |
+| `/tooling` | none | Local commands only. |
+| `/lint` | none | Local commands only. |
+| `/format` | none | Local commands only. |
+| `/test` | none | Local commands only. |
+| `/build` | none | Local commands only. |
+| `/verify` | `/jh:check` | Audit-only check after the gate. |
+| `/compliance` | `/jh:check` | Audit-only check with deliverables. |
+| `/version` | none | Report both versions without a cross-call. |
+
+In MCP mode, pass a `caller` marker set to `lccst` with a `callDepth` of `1`
+on each call into jh. An audit-only check never calls lccst back. When jh is
+absent, keep the local behaviour and omit the `jh` field from the reply. Set
+`LCCST_JH_PATH=none` to keep lccst local when jh is installed.
+
 ### Argument availability
 
 - `path`: all eleven commands accept a path. The eight state-changing tools
