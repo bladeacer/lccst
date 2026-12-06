@@ -1,59 +1,5 @@
 # PLAN
 
-## v4.9.0
-
-### docs(agents): Document lccst setup in sibling agent instructions
-
-Files:
-- edit `README.md`
-- edit `../adacovex/AGENTS.md`
-- edit `../Ada_CRDT/AGENTS.md`
-
-- [x] Add a README section for invoking lccst from another project's AGENTS.md.
-- [x] Fall back to `../lccst` when no skill is available.
-- [x] Point both sibling AGENTS.md files at `../lccst` and `../jh`.
-
-### feat(tooling): Add a fallback for unknown languages
-
-Files:
-- edit `SKILL.md`
-- edit `src/index.ts`
-- edit `scripts/test-swarm-unit.ts`
-
-- [x] Describe the manifest and lockfile fallback in SKILL.md.
-- [x] Resolve a command from a lockfile when no runner or manifest matches.
-- [x] Add a unit test for the fallback.
-
-### docs(readme): Align README style with jh
-
-Files:
-- edit `README.md`
-
-- [x] Follow the jh installation and setup layout.
-- [x] Use bold and emphasis sparingly.
-- [x] Keep the prose in STE without AI-isms.
-
-### docs(protocol): Defer commit guidance to jh
-
-Files:
-- edit `SKILL.md`
-
-- [x] Point `/audit` commit message suggestions at the jh standard.
-- [x] Keep lccst focused on clustering and verification.
-
-### docs(commit): Consume jh commit intent in audit and swarm
-
-Files:
-- edit `SKILL.md`
-- edit `README.md`
-
-- [x] Read the active ### feature heading as the commit theme.
-- [x] Adapt the scope to each top-level directory cluster.
-- [x] Use test scope for scripts and docs scope for Markdown files.
-- [x] Order clusters as config, implementation, tests, then docs.
-- [x] Keep every intermediate commit test-clean.
-- [x] Infer the message from the diff when PLAN.md is absent.
-
 ## v4.10.0
 
 ### docs(protocol): Support other version control systems
