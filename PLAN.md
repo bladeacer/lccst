@@ -29,17 +29,17 @@ Files:
 Files:
 - edit `README.md`
 
-- [ ] Follow the jh installation and setup layout.
-- [ ] Use bold and emphasis sparingly.
-- [ ] Keep the prose in STE without AI-isms.
+- [x] Follow the jh installation and setup layout.
+- [x] Use bold and emphasis sparingly.
+- [x] Keep the prose in STE without AI-isms.
 
 ### docs(protocol): Defer commit guidance to jh
 
 Files:
 - edit `SKILL.md`
 
-- [ ] Point `/audit` commit message suggestions at the jh standard.
-- [ ] Keep lccst focused on clustering and verification.
+- [x] Point `/audit` commit message suggestions at the jh standard.
+- [x] Keep lccst focused on clustering and verification.
 
 ### docs(commit): Consume jh commit intent in audit and swarm
 
@@ -47,12 +47,12 @@ Files:
 - edit `SKILL.md`
 - edit `README.md`
 
-- [ ] Read the active ### feature heading as the commit theme.
-- [ ] Adapt the scope to each top-level directory cluster.
-- [ ] Use test scope for scripts and docs scope for Markdown files.
-- [ ] Order clusters as config, implementation, tests, then docs.
-- [ ] Keep every intermediate commit test-clean.
-- [ ] Infer the message from the diff when PLAN.md is absent.
+- [x] Read the active ### feature heading as the commit theme.
+- [x] Adapt the scope to each top-level directory cluster.
+- [x] Use test scope for scripts and docs scope for Markdown files.
+- [x] Order clusters as config, implementation, tests, then docs.
+- [x] Keep every intermediate commit test-clean.
+- [x] Infer the message from the diff when PLAN.md is absent.
 
 ## v4.10.0
 

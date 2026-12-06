@@ -9,125 +9,24 @@ invariants through a lean, test-verified execution protocol.
 
 > "Swarming your messy diffs before they reach production."
 
-## Runtime Modes
+## Quick start
 
-### Bare Skill Mode
+lccst works in two modes. Load `SKILL.md` as a bare skill, or connect the MCP
+server. Both modes use the same eleven commands.
 
-Load `SKILL.md` directly into the LLM context window. The model follows the
-rules manually. Bare Skill Mode needs no server, no dependencies, and no
-background processes -- just feed the skill file to the model and run.
+Copy `SKILL.md` into the skill folder for your harness, then start the harness:
 
-### MCP Server Mode
+| Harness | Action |
+| --- | --- |
+| DeepSeek Harness | `dsh tui`, then use `/lccst` |
+| Claude Code | `claude`, then use `/lccst` |
+| Hermes | `hermes`, then use `/lccst` |
+| OpenCode v1 or v2 | `opencode`, then use `/lccst` |
+| Pi | `pi`, then use `/skill:lccst` |
 
-The MCP server at `src/index.ts` (built to `dist/index.js`) is an optional
-programmatic wrapper that exposes the protocol tools via Model Context
-Protocol:
-
-- **`init`** -- Map project conventions and verify environment
-- **`audit`** -- Scan workspace diffs and generate commit plan
-- **`swarm`** -- Discover and cluster workspace changes into a commit plan (the caller stages and commits)
-- **`tooling`** -- Inventory Makefile targets, `scripts/` helpers, and package scripts
-- **`lint`** -- Run lint (Makefile target first, manifest fallback)
-- **`format`** -- Run format
-- **`test`** -- Run test
-- **`build`** -- Run build
-- **`verify`** -- Run the full quality gate (format, lint, test, build)
-- **`compliance`** -- Audit deliverable tiers
-- **`version`** -- Report the current lccst version
-
-The server also registers a `swarm` prompt that returns the SKILL.md content
-for the active workspace. This prompt is for Bare Skill Mode.
-
-These tools map 1:1 to the slash commands documented in `SKILL.md`. The skill
-runs standalone; the server is an optional programmatic front end.
-
-Every path-taking tool accepts a `path` argument (default `.`). Absolute paths
-preserved; `~` expands to `$HOME`; set `LCCST_WORKSPACE` to override the
-workspace root. The state-changing tools (`init`, `audit`, `swarm`, `lint`,
-`format`, `test`, `build`, `verify`) also accept a `mode` argument (`strict`
-or `lean`, default `strict`); the server records the mode and echoes it, and
-the caller enforces it.
-
-Additional arguments:
-- `dryRun`: accepted by `/swarm`, `/verify`, `/lint`, `/format`, `/test`, and
-  `/build`. A dry run reports what the command would do without running it.
-- `abort`: accepted by `/swarm` only. Clears an interrupted state file.
-
-See `src/index.ts` for implementation details.
-
-The Tooling Ladder checks task runners before manifests. A runner wins only
-when its file declares the command; a runner file that declares no command is
-skipped:
-
-```bash
-# Task runners (checked first):
-- Makefile: make <command>
-- mise.toml: mise run <command>
-- justfile: just <command>
-- Taskfile.yml: task <command>
-
-# Language manifests (checked second):
-- pyproject.toml: uv run pytest / uv run ruff format / uv run ruff check
-- Cargo.toml: cargo test / cargo fmt / cargo clippy / cargo build
-- go.mod: go test ./... / gofmt -l . / go vet ./... / go build ./...
-- package.json: pnpm test / pnpm run format / pnpm run lint / pnpm run build
-- Makefile: make test / make lint / make build
-- CMakeLists.txt: ctest / cmake --build .
-```
-
-The server detects the user's platform once, before the first command, and
-chooses the appropriate shell:
-- Windows without WSL/MSYS: uses PowerShell for .sh scripts
-- Unix-like: uses bash for .sh scripts
-- Python, TypeScript, and Node scripts run with their native runtimes
-
-The server searches `scripts/` for helpers whose base name matches the command
-or its plural (`scripts/<command>` or `scripts/<commands>`). A helper counts
-when it is executable or has a `.sh`, `.py`, `.js`, `.ts`, `.mjs`, or `.cjs`
-extension. The server does not search `tools/`, `bin/`, or `script/`.
-
-## Core Philosophy
-
-- **UNIX philosophy over framework:** One skill file and one server file. No
-  scaffolding the domain does not justify. Over-engineering is a correctness
-  defect.
-- **User conventions first:** Existing patterns, manifest commands, and
-  explicit preferences take priority. Atomic hunk isolation, the Tooling
-  Ladder, and strict test-pass verification are non-negotiable.
-- **Quality over velocity:** Structural integrity and complete test
-  verification beat raw speed. Token discipline applies to output, not
-  internal reasoning.
-- **Granularity over convenience:** Locality Clustering groups changed files by
-  their top-level directory so each atomic commit rolls back cleanly. The extra
-  commits buy a clear, reversible history. Hunk-level isolation is the duty of
-  the caller with `git add -p`, in Bare Skill Mode and in host-tool mode alike.
-- **Proportional defence:** Validation, rate limiting, and caching apply only
-  where module exposure justifies them. Omit fabricated attack or load
-  scenarios.
-- **Ecosystem-native discovery:** LSP, Tree-sitter, and native test runners
-  trace side effects; the Tooling Ladder prefers project scripts over bare
-  binaries.
-- **Token investment:** lccst puns on low-cost asset management while
-  clustering by locality. Tokens are strategic capital -- spent on tests,
-  typing, and the Tooling Ladder, not on boilerplate.
-
-## Structural Invariants
-
-The protocol enforces three invariants on every change. The server checks
-the first two and runs the project's own test command for the third; the
-caller owns the commit boundary.
-
-- **Single responsibility.** Keep one file focused on one domain. Permit a
-  cohesive multi-method interface only when its methods share one
-  responsibility. `src/index.ts` is the exception because it holds the whole
-  MCP server and swarm helpers.
-- **Cohesion.** Locality Clustering groups changed files by their top-level
-  directory so each atomic commit rolls back cleanly. Two files in one
-  directory form one cluster; one cohesive domain split across directories
-  becomes two clusters. The extra commits buy a clear, reversible history.
-- **Strict test verification.** No functional change reaches a commit without
-  a passing test. The server runs the project's own test command and reports
-  a failure as a defect, never as a pass.
+Then ask: `Audit the active diff.` lccst returns a short cluster plan. Use
+`/swarm` to stage, test, and commit each cluster. For other install options,
+see [Installation](#installation).
 
 ## Installation
 
@@ -136,19 +35,19 @@ Install the skill, the MCP server, or both. After any install, follow
 
 ### Skill
 
-- **npx:** `npx skills add bladeacer/lccst` needs Node.js 22.20 or newer. It
-  writes `.agents/skills/lccst/` and links the agents it finds. Use `-a` to
-  pick agents; DeepSeek Harness needs a manual copy.
-- **Release:** Save `SKILL.md` from the
+- `npx`: `npx skills add bladeacer/lccst` needs Node.js 22.20 or newer. It
+  writes `.agents/skills/lccst/` and links the agents it finds. Use `-a` to pick
+  agents; DeepSeek Harness needs a manual copy.
+- `Release`: Save `SKILL.md` from the
   [releases page](https://github.com/bladeacer/lccst/releases) as
   `.agents/skills/lccst/SKILL.md`.
-- **Manual:** Give the harness the text of `SKILL.md`, for example
+- `Manual`: Give the harness the text of `SKILL.md`, for example
   `claude "Review the active git diff using the parameters in ./SKILL.md"`.
 
 ### MCP server
 
-- **Release:** Download the bundle from the releases page. No build is needed.
-- **Source:** `git clone --depth 1 https://github.com/bladeacer/lccst`, then
+- `Release`: Download the bundle from the releases page. No build is needed.
+- `Source`: `git clone --depth 1 https://github.com/bladeacer/lccst`, then
   `cd lccst && pnpm install && pnpm run build`.
 
 Register the absolute path to `dist/index.js` as shown below.
@@ -243,11 +142,144 @@ that project's `AGENTS.md` at `../lccst/SKILL.md` for verification and commit
 clustering, and at `../jh/SKILL.md` for planning, implementation, and version
 and commit message guidance. Read those local paths when no skill loader is
 available. A harness-installed skill or MCP server takes priority over the
-local files.
+local files. Adjust the paths when the projects sit elsewhere on the disk.
 
-> Of course, this works wherever the project or lccst is located in your filesystem.
-> 
-> You just have to adjust file paths accordingly.
+## Commands
+
+The MCP server exposes the same eleven commands as the skill. The host tools
+use the names without the slash prefix.
+
+| Command | Arguments | What it does |
+| --- | --- | --- |
+| **`init`** | path, mode | Map project conventions and check the environment. |
+| **`audit`** | path, mode | Scan the diff and give a short cluster plan. |
+| **`swarm`** | path, mode, dryRun, abort | Stage, test, and commit each cluster. |
+| **`tooling`** | path | List Makefile targets, `scripts/` helpers, and package scripts. |
+| **`lint`** | path, mode, dryRun | Run the lint command. |
+| **`format`** | path, mode, dryRun | Run the format command. |
+| **`test`** | path, mode, dryRun | Run the test command. |
+| **`build`** | path, mode, dryRun | Run the build command. |
+| **`verify`** | path, mode, dryRun | Run format, lint, test, and build. |
+| **`compliance`** | path | Audit the must-have and nice-to-have deliverables. |
+| **`version`** | none | Report the lccst version. |
+
+The server also registers a `swarm` prompt that returns the SKILL.md content
+for the active workspace. This prompt is for Bare Skill Mode.
+
+## Commit intent
+
+`/audit` and `/swarm` build one commit message per cluster. When `PLAN.md`
+exists, they read the active `###` feature heading as the commit theme. Without
+a plan, they infer the theme from the diff. Each top-level directory forms one
+commit, with the directory name as the scope. Root config files use the
+`config` scope. `scripts/` uses the `test` scope. Markdown files use the `docs`
+scope. Commits run in this order: config, implementation, tests, docs.
+
+Each commit runs the declared test command. An intermediate commit never leaves
+a failing test. For commit message wording, lccst follows the jh standard when
+jh is installed. Without jh, lccst suggests a conventional commit subject.
+
+## Runtime Modes
+
+### Bare Skill Mode
+
+Load `SKILL.md` directly into the model context. The model follows the rules
+manually. This mode needs no server, dependencies, or background processes.
+
+### MCP Server Mode
+
+The server at `src/index.ts` builds to `dist/index.js`. It exposes the commands
+as MCP tools. The skill runs on its own; the server is an optional programmatic
+front end.
+
+Every path-taking tool accepts `path` (default `.`). Absolute paths are
+preserved; `~` expands to `$HOME`; set `LCCST_WORKSPACE` to override the
+workspace root. The state-changing tools (`init`, `audit`, `swarm`, `lint`,
+`format`, `test`, `build`, `verify`) also accept `mode` (`strict` or `lean`,
+default `strict`). The server records and echoes the mode; the caller enforces
+it.
+
+- `dryRun`: accepted by `/swarm`, `/verify`, `/lint`, `/format`, `/test`, and
+  `/build`. It reports the action without running it.
+- `abort`: accepted by `/swarm` only. It clears an interrupted state file.
+
+See `src/index.ts` for implementation details.
+
+The server detects the platform once, before the first command, and chooses
+the shell:
+
+- Windows without WSL, MSYS, or Git Bash: PowerShell for `.sh` scripts.
+- Unix-like systems: bash for `.sh` scripts.
+- Python, TypeScript, and Node scripts run with their native runtimes.
+
+The server searches `scripts/` for helpers whose base name matches the command
+or its plural (`scripts/<command>` or `scripts/<commands>`). A helper counts
+when it is executable or has a `.sh`, `.py`, `.js`, `.ts`, `.mjs`, or `.cjs`
+extension. The server does not search `tools/`, `bin/`, or `script/`.
+
+## Tooling Ladder
+
+The ladder checks task runners before manifests. A runner wins only when its
+file declares the command. A runner file that declares no command is skipped:
+
+```bash
+# Task runners (checked first):
+- Makefile: make <command>
+- mise.toml: mise run <command>
+- justfile: just <command>
+- Taskfile.yml: task <command>
+
+# Language manifests (checked second):
+- pyproject.toml: uv run pytest / uv run ruff format / uv run ruff check
+- Cargo.toml: cargo test / cargo fmt / cargo clippy / cargo build
+- go.mod: go test ./... / gofmt -l . / go vet ./... / go build ./...
+- package.json: pnpm test / pnpm run format / pnpm run lint / pnpm run build
+- Makefile: make test / make lint / make build
+- CMakeLists.txt: ctest / cmake --build .
+```
+
+When no runner or manifest declares a command, the server checks the lockfiles,
+then the `package.json` scripts, and then the `scripts/` helpers.
+
+## Structural Invariants
+
+The protocol enforces three invariants on every change. The server checks the
+first two and runs the project's own test command for the third. The caller
+owns the commit boundary.
+
+- Single responsibility. Keep one file focused on one domain. A cohesive
+  multi-method interface is allowed when its methods share one responsibility.
+  `src/index.ts` is the exception because it holds the whole MCP server and
+  swarm helpers.
+- Cohesion. Locality Clustering groups changed files by their top-level
+  directory so each commit rolls back cleanly. Two files in one directory form
+  one cluster. One domain split across directories forms two clusters.
+- Strict test verification. No functional change reaches a commit without a
+  passing test. The server runs the project's own test command and reports a
+  failure as a defect, never as a pass.
+
+## Core Philosophy
+
+- UNIX philosophy over framework. One skill file and one server file. Do not
+  add scaffolding the domain does not justify.
+- User conventions first. Existing patterns, manifest commands, and explicit
+  preferences win. Atomic hunk isolation, the Tooling Ladder, and test-pass
+  verification are fixed rules.
+- Quality over velocity. Structural integrity and complete test verification
+  beat speed. Token discipline applies to output, not internal reasoning.
+- Granularity over convenience. Locality Clustering gives a clear, reversible
+  history. Hunk-level isolation is the duty of the caller with `git add -p`, in
+  Bare Skill Mode and in host-tool mode alike.
+- Proportional defence. Add validation, rate limiting, and caching only where
+  module exposure justifies them. Do not invent attack or load scenarios.
+- Ecosystem-native discovery. LSP, Tree-sitter, and native test runners trace
+  side effects. The Tooling Ladder prefers project scripts over bare binaries.
+- Spend tokens on tests, typing, and the Tooling Ladder, not on boilerplate.
+
+## Changelogs
+
+Release notes live in [`docs/changelogs/`](docs/changelogs/index.md). Each
+version adds an entry for every behaviour change.
 
 ## Development
 

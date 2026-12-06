@@ -52,6 +52,9 @@ test verification.
 - Treat over-engineering as a correctness defect.
 - Make one commit for one isolated change. Do not commit code without a
   passing test.
+- lccst clusters and verifies changes. jh plans the work and owns commit
+  message guidance. When jh is available, defer commit message wording to the
+  jh standard.
 
 ### Terminology
 
@@ -99,12 +102,15 @@ manual step. Do not wait for a tool that the host does not provide.
 
 - `/init`: Map project conventions. Examine the environment. Do not change
   source files. Accepts `path` and `mode`.
-- `/audit`: Scan the workspace diff. Record anomalies. Give a short commit
-  plan with conventional commit messages. Accepts `path` and `mode`.
+- `/audit`: Scan the workspace diff. Record anomalies. Give a short cluster
+  plan. For commit message wording, use the jh standard when jh is available.
+  Without jh, suggest a conventional commit subject for each cluster. Accepts
+  `path` and `mode`.
 - `/swarm`: Enter Active Execution. For each cluster, group changes by
   domain, stage only the current cluster, run the declared test command,
-  and make one atomic commit. The host tool returns the cluster plan; the
-  caller stages each cluster and commits it. Use interactive `git add -p`
+  and make one atomic commit. Build each message from the commit intent
+  rules below. The host tool returns the cluster plan; the caller stages
+  each cluster and commits it. Use interactive `git add -p`
   in Bare Skill Mode. Accepts `path`, `mode`, `dryRun`, and `abort`.
   Pass `--dry-run` or `--abort` in Bare Skill Mode; pass
   `dryRun: true` or `abort: true` for the host tool.
@@ -144,6 +150,21 @@ infer a different command from a request that names no command.
   running it.
 - `abort`: `/swarm` alone accepts an abort flag. It clears an interrupted
   state file.
+
+### Commit intent
+
+`/audit` and `/swarm` build one commit message per cluster from these rules:
+
+- When `PLAN.md` exists, read the active `## vX.Y.Z` heading and the `###`
+  feature heading under it. Use the feature heading as the commit theme.
+- When `PLAN.md` is absent, infer the theme from the diff. State the theme
+  before the first commit.
+- Adapt the scope to each top-level directory cluster. Use the directory name
+  as the scope. Use scope `config` for root config files, scope `test` for
+  `scripts/`, and scope `docs` for Markdown files and `docs/`.
+- Order the clusters as config, implementation, tests, then docs.
+- Run the declared test command after each commit. Keep every intermediate
+  commit test-clean. Do not continue with a failing test.
 
 ## Guardrails
 
