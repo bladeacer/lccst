@@ -143,6 +143,8 @@ clustering, and at `../jh/SKILL.md` for planning, implementation, and version
 and commit message guidance. Read those local paths when no skill loader is
 available. A harness-installed skill or MCP server takes priority over the
 local files. Adjust the paths when the projects sit elsewhere on the disk.
+The `../adacovex` and `../Ada_CRDT` checkouts use this same setup for sibling
+work.
 
 ## Commands
 
