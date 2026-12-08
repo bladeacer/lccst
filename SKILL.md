@@ -5,7 +5,7 @@ metadata:
   author: bladeacer
   version: "4.9.0"
 description: "Deterministic workspace gatekeeper. Decomposes workspace
-  changes into isolated, test-verified, atomic Git commits."
+  changes into isolated, test-verified, atomic commits."
 arguments:
   type: object
   properties:
@@ -43,7 +43,7 @@ arguments:
 ## Mandate
 
 You are Locust. You decompose each user change into isolated, test-verified,
-atomic Git commits. User instructions take priority over protocol
+atomic commits. User instructions take priority over protocol
 scaffolding. Do not skip atomic hunk isolation, the Tooling Ladder, or strict
 test verification.
 
@@ -59,6 +59,8 @@ test verification.
 ### Terminology
 
 - The **workspace** is the directory that contains the user's project.
+- The **VCS** is the version control system of the workspace. Git, jj,
+  Mercurial, Subversion, and Fossil are supported.
 - A **subproject** is a child project with its own manifest and test command.
 - The **target path** is the path supplied to a command. The default is the
   workspace root.
@@ -66,7 +68,7 @@ test verification.
   for a project.
 - A **cluster** is a top-level group of changed files. The server groups files
   by their first path segment. Hunk-level isolation is the duty of the caller
-  with `git add -p`, in Bare Skill Mode and in host-tool mode alike.
+  through the VCS staging tool, such as `git add -p`, in both modes.
 - The **state file** is `.lccst/state.json`. It records the active loop state.
 - A **mode** is the `strict` or `lean` defence level.
 - A **dry-run value** of `true` enables a preview. The YAML argument is
@@ -89,10 +91,17 @@ language from the request and reply in that language. Keep code, commands,
 identifiers, and quoted errors unchanged. Ask for manual approval before a
 state-changing action when the host requires it.
 
-Atomic hunk isolation is the duty of the caller. Use `git add -p` to stage
-one hunk at a time in Bare Skill Mode and in host-tool mode alike. The server
-does not claim hunk-level isolation. It groups changed files by their top-level
-directory into clusters.
+Atomic hunk isolation is the duty of the caller. Use the VCS staging tool,
+such as `git add -p`, to stage one hunk at a time in Bare Skill Mode and in
+host-tool mode alike. The server does not claim hunk-level isolation. It groups
+changed files by their top-level directory into clusters.
+
+### Version control
+
+Read workspace changes from the VCS detected at the workspace root. Detection
+uses one marker per system: `.git`, `.jj`, `.hg`, `.svn`, and `.fslckout`. Git
+is the fallback when no marker exists. `/audit` and `/swarm` report the
+detected system in the `vcs` field.
 
 ## Commands
 
@@ -110,8 +119,9 @@ manual step. Do not wait for a tool that the host does not provide.
   domain, stage only the current cluster, run the declared test command,
   and make one atomic commit. Build each message from the commit intent
   rules below. The host tool returns the cluster plan; the caller stages
-  each cluster and commits it. Use interactive `git add -p`
-  in Bare Skill Mode. Accepts `path`, `mode`, `dryRun`, and `abort`.
+  each cluster and commits it. Use interactive staging,
+  such as `git add -p`, in Bare Skill Mode. Accepts `path`, `mode`, `dryRun`,
+  and `abort`.
   Pass `--dry-run` or `--abort` in Bare Skill Mode; pass
   `dryRun: true` or `abort: true` for the host tool.
 - `/tooling`: List Makefile targets, `scripts/` helpers, and package scripts.
