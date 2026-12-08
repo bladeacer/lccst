@@ -548,7 +548,7 @@ export function scanEnvironment(root: string): EnvReport {
   const executable = project.testCommand[0];
   const tools: Record<string, boolean> = {};
   if (executable) tools[executable] = detectTool(executable);
-  tools["git"] = detectTool("git");
+  for (const name of ["git", "jj", "hg", "svn", "fossil"]) tools[name] = detectTool(name);
   const conventions: string[] = [];
   if (fs.existsSync(path.join(root, ".editorconfig"))) conventions.push("editorconfig");
   if (fs.existsSync(path.join(root, ".prettierrc")) || fs.existsSync(path.join(root, ".prettierrc.json"))) conventions.push("prettier");
@@ -711,6 +711,116 @@ export function gitChanges(root: string): GitChanges {
   }
 }
 
+// --- Version control adapters ---------------------------------------
+/** Version control systems whose changes the server reads. */
+export type VcsSystem = "git" | "jj" | "hg" | "svn" | "fossil";
+
+/** Changed files as one version control system reports them. */
+export interface VcsChanges extends GitChanges {
+  /** The system that read the changes. */
+  system: VcsSystem;
+}
+
+/** One adapter for a system that has no staging area. */
+export interface VcsAdapter {
+  system: Exclude<VcsSystem, "git">;
+  /** Entry that marks the workspace root. */
+  marker: string;
+  /** Executable that lists the workspace changes. */
+  executable: string;
+  /** Arguments for the status command. */
+  args: string[];
+  /** Split status output into changed paths and untracked paths. */
+  parse: (output: string) => { changed: string[]; untracked: string[] };
+}
+
+/**
+ * Parse the one-letter status lines of jj, hg, and svn.
+ *
+ * A line holds a status letter, optional svn column markers, and a path. A
+ * question mark marks an untracked path. Every other letter marks a change.
+ */
+export function parseShortStatus(output: string): { changed: string[]; untracked: string[] } {
+  const changed: string[] = [];
+  const untracked: string[] = [];
+  for (const line of output.split("\n")) {
+    const match = /^\s*([MADRC?!])\s+(?:\+\s+)?(\S.*?)\s*$/.exec(line);
+    if (!match) continue;
+    if (match[1] === "?") untracked.push(match[2]);
+    else changed.push(match[2]);
+  }
+  return { changed, untracked };
+}
+
+/**
+ * Parse the word status lines of fossil.
+ *
+ * Fossil prints other fields, such as `repository:`. Only a known status word
+ * followed by a path names a change. `EXTRA` and `UNKNOWN` name untracked paths.
+ */
+export function parseFossilStatus(output: string): { changed: string[]; untracked: string[] } {
+  const changed: string[] = [];
+  const untracked: string[] = [];
+  for (const line of output.split("\n")) {
+    const match = /^\s*(ADDED|CHANGED|DELETED|MISSING|CONFLICT|EXTRA|UNKNOWN)\s+(\S.*?)\s*$/i.exec(line);
+    if (!match) continue;
+    if (["EXTRA", "UNKNOWN"].includes(match[1].toUpperCase())) untracked.push(match[2]);
+    else changed.push(match[2]);
+  }
+  return { changed, untracked };
+}
+
+/** Adapters for the systems that have no staging area. */
+export const VCS_ADAPTERS: Record<Exclude<VcsSystem, "git">, VcsAdapter> = {
+  jj: { system: "jj", marker: ".jj", executable: "jj", args: ["status"], parse: parseShortStatus },
+  hg: { system: "hg", marker: ".hg", executable: "hg", args: ["status"], parse: parseShortStatus },
+  svn: { system: "svn", marker: ".svn", executable: "svn", args: ["status"], parse: parseShortStatus },
+  fossil: {
+    system: "fossil", marker: ".fslckout", executable: "fossil",
+    args: ["changes", "--differ"], parse: parseFossilStatus,
+  },
+};
+
+/**
+ * Find the version control system of a workspace from its root marker.
+ *
+ * Git wins when a workspace holds more than one marker, such as a colocated jj
+ * and Git repository. A workspace with no marker falls back to Git, so a caller
+ * outside a repository keeps the previous behaviour.
+ */
+export function detectVcs(root: string): VcsSystem {
+  const markers: Array<[VcsSystem, string]> = [["git", ".git"]];
+  for (const adapter of Object.values(VCS_ADAPTERS)) {
+    markers.push([adapter.system, adapter.marker]);
+  }
+  for (const [system, marker] of markers) {
+    if (fs.existsSync(path.join(root, marker))) return system;
+  }
+  return "git";
+}
+
+/**
+ * Read the changed files of a workspace through its version control system.
+ *
+ * The root marker selects the system unless the caller names one. An absent
+ * tool or a failed status command returns an empty result with `ok` false.
+ */
+export function vcsChanges(root: string, system: VcsSystem = detectVcs(root)): VcsChanges {
+  if (system === "git") return { ...gitChanges(root), system };
+  const adapter = VCS_ADAPTERS[system];
+  const empty: VcsChanges = { ok: false, system, staged: [], unstaged: [], untracked: [] };
+  if (!detectTool(adapter.executable)) return empty;
+  try {
+    const output = execFileSync(adapter.executable, adapter.args, {
+      cwd: root, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"],
+    }).toString();
+    const { changed, untracked } = adapter.parse(output);
+    return { ...empty, ok: true, unstaged: changed, untracked };
+  } catch {
+    return empty;
+  }
+}
+
 /**
  * Group file paths by their top-level directory into commit clusters.
  *
@@ -732,7 +842,9 @@ export function clusterPaths(paths: string[]): Cluster[] {
 }
 
 export function clusterHunks(lines: string[]): Cluster[] {
-  const files = lines.filter(l => l.includes("|")).map(l => (l.split("|")[0] || "").trim()).filter(Boolean);
+  const files = lines
+    .map(line => (line.includes("|") ? (line.split("|")[0] || "") : line).trim())
+    .filter(Boolean);
   if (files.length === 0) return [{ scope: "root", files: lines, suggestion: "chore: apply workspace changes" }];
   return clusterPaths(files);
 }
@@ -836,9 +948,9 @@ server.registerTool("audit", {
   logEvent(target, { event: "audit_start", mode });
   const jh = await jhCall("check", { path: target, auditOnly: true });
 
-  const changes = gitChanges(target);
+  const changes = vcsChanges(target);
   if (!changes.ok) {
-    return errorReply("/audit", `${target} is not a git repository, or git is unavailable.`);
+    return errorReply("/audit", `${target} has no readable version control system, or its tool is unavailable.`);
   }
   state.write({ phase: "audit", mode });
 
@@ -846,6 +958,7 @@ server.registerTool("audit", {
     return envelope("/audit", {
       phase: "clean",
       path: target,
+      vcs: changes.system,
       mode,
       mode_enforcement: "caller_duty",
       ...(jh ? { jh } : {}),
@@ -863,6 +976,7 @@ server.registerTool("audit", {
 
   return envelope("/audit", {
     path: target,
+    vcs: changes.system,
     staged_files: changes.staged.length,
     unstaged_files: changes.unstaged.length,
     untracked_files: changes.untracked.length,
@@ -913,7 +1027,7 @@ server.registerTool("swarm", {
   }
 
   const formatCmd = resolveCommand(target, "format");
-  const changes = gitChanges(target);
+  const changes = vcsChanges(target);
   const statPath = (line: string): string => (line.split("|")[0] || "").trim();
   const changedFiles = [...new Set([
     ...changes.staged.map(statPath),
@@ -943,6 +1057,7 @@ server.registerTool("swarm", {
     phase: "swarm_cluster",
     project: project.type,
     manifest: project.manifest,
+    vcs: changes.system,
     dry_run: dryRun,
     changes_ok: changes.ok,
     changed_files: changedFiles.length,

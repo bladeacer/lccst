@@ -131,6 +131,65 @@ export interface GitChanges {
  * and the unstaged file lines. The commands run without a shell.
  */
 export declare function gitChanges(root: string): GitChanges;
+/** Version control systems whose changes the server reads. */
+export type VcsSystem = "git" | "jj" | "hg" | "svn" | "fossil";
+/** Changed files as one version control system reports them. */
+export interface VcsChanges extends GitChanges {
+    /** The system that read the changes. */
+    system: VcsSystem;
+}
+/** One adapter for a system that has no staging area. */
+export interface VcsAdapter {
+    system: Exclude<VcsSystem, "git">;
+    /** Entry that marks the workspace root. */
+    marker: string;
+    /** Executable that lists the workspace changes. */
+    executable: string;
+    /** Arguments for the status command. */
+    args: string[];
+    /** Split status output into changed paths and untracked paths. */
+    parse: (output: string) => {
+        changed: string[];
+        untracked: string[];
+    };
+}
+/**
+ * Parse the one-letter status lines of jj, hg, and svn.
+ *
+ * A line holds a status letter, optional svn column markers, and a path. A
+ * question mark marks an untracked path. Every other letter marks a change.
+ */
+export declare function parseShortStatus(output: string): {
+    changed: string[];
+    untracked: string[];
+};
+/**
+ * Parse the word status lines of fossil.
+ *
+ * Fossil prints other fields, such as `repository:`. Only a known status word
+ * followed by a path names a change. `EXTRA` and `UNKNOWN` name untracked paths.
+ */
+export declare function parseFossilStatus(output: string): {
+    changed: string[];
+    untracked: string[];
+};
+/** Adapters for the systems that have no staging area. */
+export declare const VCS_ADAPTERS: Record<Exclude<VcsSystem, "git">, VcsAdapter>;
+/**
+ * Find the version control system of a workspace from its root marker.
+ *
+ * Git wins when a workspace holds more than one marker, such as a colocated jj
+ * and Git repository. A workspace with no marker falls back to Git, so a caller
+ * outside a repository keeps the previous behaviour.
+ */
+export declare function detectVcs(root: string): VcsSystem;
+/**
+ * Read the changed files of a workspace through its version control system.
+ *
+ * The root marker selects the system unless the caller names one. An absent
+ * tool or a failed status command returns an empty result with `ok` false.
+ */
+export declare function vcsChanges(root: string, system?: VcsSystem): VcsChanges;
 /**
  * Group file paths by their top-level directory into commit clusters.
  *

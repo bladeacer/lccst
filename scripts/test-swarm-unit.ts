@@ -1,4 +1,4 @@
-import { detectProject, scanEnvironment, SwarmState, listMakeTargets, listPackageScripts, listShellScripts, discoverTooling, resolveCommand, auditCompliance, clusterHunks, clusterPaths, diffStatFiles, gitChanges, runCommand, runVerifySteps, detectTool, logEvent, resolveTarget, MAX_COMMAND_OUTPUT_CHARS, EVENT_FILE_MAX_BYTES } from "../src/index.js";
+import { detectProject, scanEnvironment, SwarmState, listMakeTargets, listPackageScripts, listShellScripts, discoverTooling, resolveCommand, auditCompliance, clusterHunks, clusterPaths, diffStatFiles, gitChanges, detectVcs, vcsChanges, VCS_ADAPTERS, runCommand, runVerifySteps, detectTool, logEvent, resolveTarget, MAX_COMMAND_OUTPUT_CHARS, EVENT_FILE_MAX_BYTES } from "../src/index.js";
 import fs from "fs";
 import path from "path";
 import os from "os";
@@ -319,6 +319,54 @@ withTempDir((dir) => {
   const changes = gitChanges(dir);
   assert(changes.ok === false, "gitChanges fails outside a repository");
   assert(changes.untracked.length === 0, "failed gitChanges holds no paths");
+});
+
+// -- Version control detection ---------------------------------------
+withTempDir((dir) => {
+  const markers: Array<[string, string]> = [
+    [".git", "git"], [".jj", "jj"], [".hg", "hg"], [".svn", "svn"], [".fslckout", "fossil"],
+  ];
+  for (const [marker, system] of markers) {
+    const repo = path.join(dir, system);
+    fs.mkdirSync(repo);
+    if (marker === ".fslckout") fs.writeFileSync(path.join(repo, marker), "");
+    else fs.mkdirSync(path.join(repo, marker));
+    assert(detectVcs(repo) === system, `detectVcs reports ${system} for ${marker}`);
+  }
+  assert(detectVcs(dir) === "git", "detectVcs falls back to git without a marker");
+});
+
+// -- VCS adapter parsers ---------------------------------------------
+{
+  const jj = VCS_ADAPTERS.jj.parse("Working copy changes:\nM a.txt\nA b.txt\n");
+  assert(jj.changed.join(",") === "a.txt,b.txt", "jj adapter reads changed paths");
+  const hg = VCS_ADAPTERS.hg.parse("M a.txt\n? b.txt\n");
+  assert(hg.changed.join(",") === "a.txt" && hg.untracked.join(",") === "b.txt", "hg adapter reads status");
+  const svn = VCS_ADAPTERS.svn.parse("M       a.txt\n?       b.txt\nA  +    c.txt\n");
+  assert(svn.changed.join(",") === "a.txt,c.txt" && svn.untracked.join(",") === "b.txt", "svn adapter reads status");
+  const fossil = VCS_ADAPTERS.fossil.parse("ADDED    a.txt\nEXTRA    b.txt\n");
+  assert(fossil.changed.join(",") === "a.txt" && fossil.untracked.join(",") === "b.txt", "fossil adapter reads changes");
+}
+
+// -- VCS change discovery --------------------------------------------
+withTempDir((dir) => {
+  const bin = path.join(dir, "bin");
+  const repo = path.join(dir, "repo");
+  fs.mkdirSync(bin);
+  fs.mkdirSync(repo);
+  fs.mkdirSync(path.join(repo, ".jj"));
+  fs.writeFileSync(path.join(bin, "jj"), "#!/bin/sh\nprintf 'Working copy changes:\\nM a.txt\\n'\n");
+  fs.chmodSync(path.join(bin, "jj"), 0o755);
+  const original = process.env.PATH;
+  try {
+    process.env.PATH = bin;
+    const changes = vcsChanges(repo);
+    assert(changes.ok === true && changes.system === "jj", "vcsChanges uses the detected system");
+    assert(changes.unstaged.join(",") === "a.txt", "vcsChanges reads the changed path");
+  } finally {
+    if (original === undefined) delete process.env.PATH;
+    else process.env.PATH = original;
+  }
 });
 
 // -- Command output cap ----------------------------------------------
