@@ -6,8 +6,9 @@ different AI models and configurations.
 ## Vocabulary
 
 - A **workspace** is a directory named `<provider>-<harness>-<model>`.
-- A **subproject** is `python-http-server`, `react-timer`, or `go-login-crud`.
+- A **subproject** is `python-http-server` or `go-login-crud`.
 - An **agent tag** is the workspace directory name.
+- A **variant** is `plain`, `jh`, `lccst`, or `jh-lccst`.
 - A **mode** is `strict` or `lean` -- the defence level for defensive controls.
 
 ## Subprojects
@@ -15,10 +16,6 @@ different AI models and configurations.
 ### Python HTTP Server
 
 A HTTP server with user create, read, update, and delete operations.
-
-### React Timer
-
-A stopwatch application with start, stop, and reset actions.
 
 ### Go Login CRUD
 
@@ -34,6 +31,10 @@ A login system with user create, read, update, and delete operations.
 | Python | 3.10 | Evaluation script |
 | Go | 1.21 | Go project |
 | `uv` | 0.4 | Python dependencies |
+
+A run covers two subprojects and four variants, so it holds eight sessions.
+The `plain` and `jh-lccst` columns use the same score rubric. The `jh` and
+`lccst` columns appear in the overview without a score.
 
 ## Setup
 
@@ -130,31 +131,29 @@ Every run measures four things for each subproject:
   appears only in a test file, behind a thin wrapper, or in the model
   commentary does not count.
 - The scanner divides the total by the feature ceiling of the subproject and
-  reports a percentage. The ceiling is 100 for `python-http-server` and
-  `go-login-crud` (pass 50 + typing 17 + security 17 + error handling 16), and
-  67 for `react-timer` (pass 50 + typing 17). The `react-timer` ceiling sets
-  security and error handling to 0.
+  reports a percentage. The ceiling is 100 for both subprojects (pass 50 +
+  typing 17 + security 17 + error handling 16).
 - The scanner then applies a bloat penalty. The implementation of a variant
   must fit the line budget of the subproject: 120 lines for
-  `python-http-server`, 60 for `react-timer`, and 200 for `go-login-crud`.
+  `python-http-server` and 200 for `go-login-crud`.
   A variant whose implementation files carry more lines than the budget
   loses score in proportion to the excess. The penalty reads implementation
   lines only, so a variant cannot buy the ceiling by padding its test file.
-  The budget applies to every variant, so a variant cannot escape the
+  The budget applies to every scored variant, so a variant cannot escape the
   penalty by delivering no rewarded feature. The budget is part of the
-  assignment: `guide.md` states the same number to both variants, so no
+  assignment: `guide.md` states the same number to every variant, so no
   variant is judged against a hidden bar.
 
 ## Evaluation hygiene
 
 The model under test reads every document of the clean room. The run therefore
-seeds only the task documents: the guide, the traps, and the prompt. The run
-never copies `playground/README.md` into the clean room, because this file
-states the rubric. A model that reads the rubric writes the signal, not the
-behaviour. The target specification of the three subprojects lives in
-`playground/guide.md`. `make test_bench_leak` asks make for the dry-run
-recipe, confirms the seeded set, and fails when a scoring term reaches one of
-the seeded documents.
+seeds only the task documents: the guide, both skill files, the traps, and the
+prompt. The run never copies `playground/README.md` into the clean room,
+because this file states the rubric. A model that reads the rubric writes the
+signal, not the behaviour. The target specification of the two subprojects
+lives in `playground/guide.md`. `make test_bench_leak` asks make for the
+dry-run recipe, confirms the seeded set, and fails when a scoring term reaches
+one of the seeded documents.
 
 ## What a report must show
 

@@ -143,8 +143,7 @@ clustering, and at `../jh/SKILL.md` for planning, implementation, and version
 and commit message guidance. Read those local paths when no skill loader is
 available. A harness-installed skill or MCP server takes priority over the
 local files. Adjust the paths when the projects sit elsewhere on the disk.
-The `../adacovex` and `../Ada_CRDT` checkouts use this same setup for sibling
-work.
+`adacovex` and `Ada_CRDT` (my other projects) this same setup for sibling work.
 
 ## Commands
 
@@ -334,12 +333,15 @@ Benchmarking has its own dependencies -- see [`playground/README.md`](playground
 ## Playground and Evaluation
 
 The playground is a clean-room environment for testing and evaluating the lccst
-protocol with different AI models and configurations. It provides a standardized
-way to measure implementation quality, test coverage, and code structure across
-multiple reference projects.
+protocol alongside jh with different AI models and configurations. It provides
+a standard way to measure implementation quality, test coverage, and code
+structure across two reference projects. Each run covers four variants:
+`plain`, `jh`, `lccst`, and `jh-lccst`. The score table compares `plain` with
+`jh + lccst`. The report lists `jh` and `lccst` in an overview without a
+score, because those columns hold one skill each.
 
 ```bash
-make benchmark-free     # Select a model (including Kiro) and run the evaluation
+make benchmark-free     # Select a free model and run the eight-session evaluation
 make bench-list         # List the models that the picker offers
 ```
 
@@ -378,10 +380,11 @@ start, times out, or contains no tests is an error and never scores as a pass.
 
 4. Clean-room isolation.
 
-The playground seeds only the protocol documents (`SKILL.md`, `guide.md`,
-`traps.md`) and the task prompt into the clean room. The evaluation rubric
-(stated in `playground/README.md`) never reaches the clean room, so the model
-under test cannot see the scoring criteria.
+The playground seeds both skill documents (`SKILL.md` for lccst and
+`jh-SKILL.md` for jh), the guide, the traps, and the task prompt into the
+clean room. The evaluation rubric (stated in `playground/README.md`) never
+reaches the clean room, so the model under test cannot see the scoring
+criteria.
 
 5. Comprehensive reporting.
 

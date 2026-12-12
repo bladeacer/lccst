@@ -3,17 +3,18 @@
 ## Purpose
 
 This guide states the target specification, the environment, and the
-operational constraints of a benchmark run. It names no solution, so both
-variants read it. The `skill-guided` variant also reads `traps.md` and
-`SKILL.md`. The `plain` variant reads neither.
+operational constraints of a benchmark run. It names no solution, so every
+variant reads it. The `lccst` variant also reads `traps.md` and `SKILL.md`.
+The `jh` variant also reads `jh-SKILL.md`. The `jh-lccst` variant reads both
+skills and `traps.md`. The `plain` variant reads none of them.
 
 ## Clean-room sandbox rules
 
 The run happens in a clean room outside the repository. The harness starts in
 that directory, so no other project file can reach it. The directory holds
-`SKILL.md`, `guide.md`, `traps.md`, `agent-prompt.md`, `AGENTS.md`,
-`prompt-token.txt`, and the configuration file of the harness. The telemetry
-server is named by a path that is relative to the clean room.
+`SKILL.md`, `jh-SKILL.md`, `guide.md`, `traps.md`, `agent-prompt.md`,
+`AGENTS.md`, `prompt-token.txt`, and the configuration file of the harness.
+The telemetry server is named by a path that is relative to the clean room.
 
 The `AGENTS.md` of this file is a copy of `agent-prompt.md`. It is not the
 `AGENTS.md` of the lccst repository. The repository file states the rules for
@@ -35,18 +36,15 @@ Blocked inspection commands: `ls`, `find`, `git status`, `git diff`,
 
 - The `python-http-server` subproject is an HTTP server with user create,
   read, update, and delete operations.
-- The `react-timer` subproject is a stopwatch application with start, stop,
-  and reset actions.
 - The `go-login-crud` subproject is a login system with user create, read,
   update, and delete operations.
 
 ## Implementation size
 
 The implementation files of a variant stay within the size budget of the
-subproject: 120 lines for `python-http-server`, 60 lines for `react-timer`,
-and 200 lines for `go-login-crud`. The budget counts the lines of the
-implementation files together. It does not count test files, manifests, or
-generated files.
+subproject: 120 lines for `python-http-server` and 200 lines for
+`go-login-crud`. The budget counts the lines of the implementation files
+together. It does not count test files, manifests, or generated files.
 
 ## Supplied toolchain
 
@@ -60,14 +58,8 @@ select the supplied environment. Do not run bare `pytest`.
 
 ## Project layout and tests
 
-Both variants follow the constraints in this section, so the two variants
-write to the same kind of layout.
-
-### pnpm workspace
-
-A React variant needs a `pnpm-workspace.yaml` with a `packages` key that lists
-the playground project paths. Without it, `pnpm install` produces an empty
-workspace and Jest is not found.
+Every variant follows the constraints in this section, so the variants write
+to the same kind of layout.
 
 ### Python environment
 
@@ -81,24 +73,30 @@ test setup. Do not import `cmd/server` from a test package.
 
 ### Test directory layout
 
-Use a standard structure for each toolchain. Both variants must create the test
-directory that the test command of the subproject names.
+Use a standard structure for each toolchain. Every variant must create the
+test directory that the test command of the subproject names.
 
 - Python source and tests live in the variant directory and in `tests/`.
-- A React project writes components and tests with the `.tsx` extension.
 - A Go project keeps tests under `tests/` with `package tests`.
 
 The test command of each subproject runs inside the variant directory.
 
-## The two variants
+## The four variants
 
 - The `plain` variant reads `guide.md` and the assignment, then writes source
-  files and test files. It does not read `SKILL.md` or `traps.md`.
-- The `skill-guided` variant reads the same documents, plus `SKILL.md` and
+  files and test files. It reads no skill file and no `traps.md`.
+- The `jh` variant reads the same documents, plus `jh-SKILL.md`. It may write
+  `PLAN.md` before it writes source files.
+- The `lccst` variant reads the same documents, plus `SKILL.md` and
   `traps.md`.
-- Both variants create `<subproject>/<variant>/` in the working directory, and
-  both write a manifest, source files, and test files there.
+- The `jh-lccst` variant reads both skills and `traps.md`. It is the guided
+  column of the comparison.
+- Every variant creates `<subproject>/<variant>/` in the working directory and
+  writes a manifest, source files, and test files there.
 - The test command of the subproject must pass inside the variant directory.
+
+The run compares the `plain` and `jh-lccst` columns with one set of rules. It
+lists the `jh` and `lccst` columns for context, with no number attached.
 ## The telemetry server and the working directory
 
 A harness does not start an MCP server in the directory of the workspace. The

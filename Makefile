@@ -52,15 +52,15 @@ BENCH_WORKSPACE := $(abspath $(BENCH_TMP))/lccst-bench-$(AGENT_MODEL)
 # Path of the telemetry server, relative to the workspace.
 BENCH_MCP_PATH  = $(shell python3 -c "import os; print(os.path.relpath('$(CURDIR)/$(TELEMETRY_MCP_DIR)/build/index.js', '$(BENCH_WORKSPACE)'))")
 # The task that the picker hands to the harness.
-BENCH_TASK     ?= Read AGENTS.md and follow it exactly. Implement every subproject and both variants, run the guided tests, and record each phase with log_turn_telemetry. Begin now.
-# Names of the three subprojects that every run must cover.
-BENCH_SUBPROJECTS := python-http-server react-timer go-login-crud
+BENCH_TASK     ?= Read AGENTS.md and follow it exactly. Implement every subproject and every variant, run the tests, and record each phase with log_turn_telemetry. Begin now.
+# Names of the two subprojects that every run must cover.
+BENCH_SUBPROJECTS := python-http-server go-login-crud
 # Variants that the run measures.
-BENCH_VARIANTS := plain skill-guided
+BENCH_VARIANTS := plain jh lccst jh-lccst
 
 # The task prompt names the subproject and the variant for one isolated session.
 define SINGLE_VARIANT_TASK
-Read AGENTS.md and follow it exactly. Implement the $(1) subproject for the $(2) variant only. Run the guided tests for that variant, and record the phase with log_turn_telemetry. Begin now.
+Read AGENTS.md and follow it exactly. Implement the $(1) subproject for the $(2) variant only. Use the skill documents that the variant names. Run the tests for that variant, and record the phase with log_turn_telemetry. Begin now.
 endef
 
 # One session implements one subproject and one variant in the clean room. The
@@ -319,11 +319,12 @@ benchmark-run: clean-telemetry bench-model
 	@rm -rf "$(BENCH_WORKSPACE)"
 	@mkdir -p "$(BENCH_WORKSPACE)/harness-config" "$(BENCH_WORKSPACE)/harness-state"
 	@echo "[Harness] Seeding the workspace files once for all sessions..."
-	@# The run seeds the skill, the guide, the traps, and the prompt only. The
-	@# rubric stays in `playground/README.md`, which the run never copies, so
-	@# the model under test cannot read the scoring. `make test_bench_leak`
-	@# guards the rule.
+	@# The run seeds both skills, the guide, the traps, and the prompt only.
+	@# The rubric stays in `playground/README.md`, which the run never copies,
+	@# so the model under test cannot read the scoring. `make test_bench_leak`
+	@# guards the rule. `SKILL.md` is the lccst skill; `jh-SKILL.md` is jh.
 	@cp SKILL.md "$(BENCH_WORKSPACE)/SKILL.md"
+	@cp ../jh/SKILL.md "$(BENCH_WORKSPACE)/jh-SKILL.md"
 	@cp playground/guide.md "$(BENCH_WORKSPACE)/guide.md"
 	@cp playground/traps.md "$(BENCH_WORKSPACE)/traps.md"
 	@cp playground/agent-prompt.md "$(BENCH_WORKSPACE)/agent-prompt.md"

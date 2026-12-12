@@ -1017,7 +1017,7 @@ class ReportTextTest(unittest.TestCase):
         self.assertEqual(report.token_state, table.MEASURED)
         self.assertEqual(report.prompt_state, table.PROMPT_VERIFIED)
         self.assertEqual(report.model_state, table.MODEL_VERIFIED)
-        self.assertEqual(len(report.projects), 3)
+        self.assertEqual(len(report.projects), 2)
         self.assertEqual(
             report.harness_version, "opencode v2.0.18 (/usr/bin/opencode)"
         )
@@ -1280,10 +1280,6 @@ class ContaminationTest(unittest.TestCase):
                 "plain": self.result(3, 60, 100, 400),
                 "skill-guided": self.result(3, 60, 100, 400),
             },
-            "react-timer": {
-                "plain": self.result(2, 20, 20, 65),
-                "skill-guided": self.result(2, 20, 20, 65),
-            },
             "go-login-crud": {
                 "plain": self.result(2, 50, 50, 300),
                 "skill-guided": self.result(2, 50, 50, 300),
@@ -1292,7 +1288,6 @@ class ContaminationTest(unittest.TestCase):
         self.assertEqual(
             scanner.check_contamination(pair),
             {("python-http-server", "skill-guided"),
-             ("react-timer", "skill-guided"),
              ("go-login-crud", "skill-guided")},
         )
 
@@ -1302,10 +1297,6 @@ class ContaminationTest(unittest.TestCase):
                 "plain": self.result(3, 60, 100, 400),
                 "skill-guided": self.result(4, 80, 100, 500),
             },
-            "react-timer": {
-                "plain": self.result(2, 20, 20, 65),
-                "skill-guided": self.result(2, 20, 20, 65),
-            },
             "go-login-crud": {
                 "plain": self.result(2, 50, 50, 300),
                 "skill-guided": self.result(2, 50, 50, 300),
@@ -1313,7 +1304,7 @@ class ContaminationTest(unittest.TestCase):
         }
         flag = scanner.check_contamination(pair)
         self.assertNotIn(("python-http-server", "skill-guided"), flag)
-        self.assertIn(("react-timer", "skill-guided"), flag)
+        self.assertIn(("go-login-crud", "skill-guided"), flag)
 
     def test_a_copied_test_file_alone_is_not_contamination(self):
         """Both variants write a test file, so the total must not decide."""
@@ -1321,10 +1312,6 @@ class ContaminationTest(unittest.TestCase):
             "python-http-server": {
                 "plain": self.result(2, 60, 100, 400),
                 "skill-guided": self.result(2, 60, 130, 430),
-            },
-            "react-timer": {
-                "plain": self.result(2, 20, 20, 65),
-                "skill-guided": self.result(2, 20, 20, 65),
             },
             "go-login-crud": {
                 "plain": self.result(2, 50, 50, 300),
@@ -1340,10 +1327,6 @@ class ContaminationTest(unittest.TestCase):
                 "plain": self.result(0, 0, 0, 0),
                 "skill-guided": self.result(0, 0, 0, 0),
             },
-            "react-timer": {
-                "plain": self.result(2, 20, 20, 65),
-                "skill-guided": self.result(2, 20, 20, 65),
-            },
             "go-login-crud": {
                 "plain": self.result(2, 50, 50, 300),
                 "skill-guided": self.result(2, 50, 50, 300),
@@ -1351,7 +1334,7 @@ class ContaminationTest(unittest.TestCase):
         }
         flag = scanner.check_contamination(pair)
         self.assertNotIn(("python-http-server", "skill-guided"), flag)
-        self.assertIn(("react-timer", "skill-guided"), flag)
+        self.assertIn(("go-login-crud", "skill-guided"), flag)
 
 
 def main():

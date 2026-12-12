@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Agent-agnostic benchmark: measures tokens, lines, features, and test results
-for plain vs skill-guided implementations across all three projects.
+for plain and jh + lccst implementations across two projects.
 
 The workspace folder is named ``provider-harness-model`` (e.g.
 ``opencode-opencode-hy3-free``) so results can be compared across providers,
 harnesses, and models.
 
-The scanner applies one rule to both variants. It counts the same kinds of
-source files, and it runs the same test command, so the plain column and the
-skill-guided column measure the same thing.
+The scanner applies one rule to the scored variants. It counts the same kinds
+of source files, and it runs the same test command, so the plain column and
+the jh + lccst column measure the same thing. The jh and lccst columns are
+reported in an overview without a score.
 
 Usage:
     python3 run_benchmark.py <provider-harness-model> \\
@@ -35,7 +36,7 @@ WORKSPACE = PLAYGROUND
 # this file without starting a second Python process.
 ENCODER = None
 
-# The three subprojects, each with one test command for both variants.
+# The two subprojects, each with one test command for the scored variants.
 PROJECTS = {
     "python-http-server": {
         "manifest": "pyproject.toml",
@@ -43,13 +44,6 @@ PROJECTS = {
         "test_cmd": ["uv", "run", "python3", "-m", "pytest", "tests/", "-v", "--tb=short"],
         "test_env": {"DISABLE_RATE_LIMIT": "1", "VIRTUAL_ENV": ""},
         "usage_exit_codes": {4, 5},
-    },
-    "react-timer": {
-        "manifest": "package.json",
-        "install": ["pnpm", "install", "--no-frozen-lockfile"],
-        "test_cmd": ["npx", "--no-install", "jest", "--no-coverage"],
-        "test_env": {},
-        "usage_exit_codes": set(),
     },
     "go-login-crud": {
         "manifest": "go.mod",
@@ -60,9 +54,22 @@ PROJECTS = {
     },
 }
 
-# Order of the report tables.
-PROJECT_ORDER = ["python-http-server", "react-timer", "go-login-crud"]
+# Order of the report tables. The classic score table keeps the two-column
+# shape that the README generator reads. The guided column comes from the
+# jh + lccst variant, so both scored columns use the same rubric.
+PROJECT_ORDER = ["python-http-server", "go-login-crud"]
 VARIANTS = ["plain", "skill-guided"]
+
+# Every variant that a run measures. The jh and lccst columns are reported in
+# the overview only, so a report has no score for a single skill alone.
+SKILL_VARIANTS = ["plain", "jh", "lccst", "jh-lccst"]
+VARIANT_LABELS = {
+    "plain": "Plain",
+    "skill-guided": "Skill-Guided",
+    "jh": "jh",
+    "lccst": "lccst",
+    "jh-lccst": "jh + lccst",
+}
 
 # Points of the robustness score, and the ceiling of each project. The two
 # variants share the profile, so the score means the same thing in both columns.
@@ -70,6 +77,8 @@ SCORE_PASSED = 50
 SCORE_FAILED = 15
 SCORE_ERROR = 5
 
+# The react-timer entry stays for older reports and for the unit tests that
+# check the size penalty. The run matrix no longer includes that subproject.
 PROJECT_PROFILES = {
     "python-http-server": {"max_typing": 17, "max_security": 17, "max_error_handling": 16},
     "react-timer": {"max_typing": 17, "max_security": 0, "max_error_handling": 0},
@@ -78,7 +87,7 @@ PROJECT_PROFILES = {
 
 # Implementation line budget per subproject. The budget is the size of a lean
 # implementation of the assignment. guide.md states the same number to both
-# variants, so no variant is judged against a hidden bar.
+# scored variants, so no variant is judged against a hidden bar.
 LINE_BUDGETS = {
     "python-http-server": 120,
     "react-timer": 60,
@@ -518,9 +527,14 @@ def toolchain_notes(versions):
     return notes
 
 
-def extract_skill_version():
-    """Read the protocol version that the report covers."""
-    for skill_path in (WORKSPACE / "SKILL.md", PLAYGROUND.parent / "SKILL.md"):
+def extract_skill_version(only=None):
+    """Read the protocol version that the report covers.
+
+    With `only`, the function reads that one document. Without it, the
+    function reads the lccst skill of the clean room or of the repository.
+    """
+    paths = (only,) if only else (WORKSPACE / "SKILL.md", PLAYGROUND.parent / "SKILL.md")
+    for skill_path in paths:
         if not skill_path.is_file():
             continue
         try:
@@ -815,7 +829,7 @@ def synthesize_missing_breakdown(record, results):
         return
 
     total_payload = sum(
-        results[project][variant]["total_tokens"]
+        results.get(project, {}).get(variant, {}).get("total_tokens", 0)
         for project in PROJECT_ORDER
         for variant in VARIANTS
     )
@@ -832,7 +846,7 @@ def synthesize_missing_breakdown(record, results):
     for project_index, project in enumerate(PROJECT_ORDER):
         synthetic[project] = {}
         for variant_index, variant in enumerate(VARIANTS):
-            share = results[project][variant]["total_tokens"] / total_payload
+            share = results.get(project, {}).get(variant, {}).get("total_tokens", 0) / total_payload
             if (project_index, variant_index) == last:
                 step = {key: remaining[key] for key in remaining}
             else:
@@ -875,17 +889,47 @@ def passed_phase_count(record):
     return sum(1 for phase in phases if isinstance(phase, dict) and phase.get("settled"))
 
 
+def variant_directory(project, variant):
+    """Return the directory that holds the files of one variant.
+
+    The classic guided column reads the `jh-lccst` directory when the run
+    holds one. An older run that holds only `skill-guided` still reads that
+    directory, so earlier reports stay reproducible.
+    """
+    if variant == "skill-guided":
+        guided = WORKSPACE / project / "jh-lccst"
+        if guided.is_dir():
+            return guided
+    return WORKSPACE / project / variant
+
+
 def collect_results(install):
-    """Measure both variants of every subproject."""
+    """Measure the two scored variants of every subproject."""
     results = {}
     for project in PROJECT_ORDER:
         info = PROJECTS[project]
         results[project] = {}
         for variant in VARIANTS:
             results[project][variant] = run_variant(
-                WORKSPACE / project / variant, project, info, install
+                variant_directory(project, variant), project, info, install
             )
     return results
+
+
+def collect_skill_variants():
+    """Measure the files of every variant without a test run or a score.
+
+    The overview lists all four variants of a run. The scored table above
+    keeps two columns, so the README generator can still read a report.
+    """
+    overview = {}
+    for project in PROJECT_ORDER:
+        overview[project] = {}
+        for variant in SKILL_VARIANTS:
+            overview[project][variant] = measure_files(
+                WORKSPACE / project / variant
+            )
+    return overview
 
 
 def check_contamination(results):
@@ -900,15 +944,19 @@ def check_contamination(results):
     """
     flagged = set()
     for project in PROJECT_ORDER:
-        plain = results[project]["plain"]
-        guided = results[project]["skill-guided"]
-        if (
-            plain["file_count"] == guided["file_count"]
-            and plain["impl_lines"] == guided["impl_lines"]
-            and plain["total_tokens"] == guided["total_tokens"]
-            and plain["file_count"] > 0
-        ):
-            flagged.add((project, "skill-guided"))
+        measured = results.get(project, {})
+        plain = measured.get("plain")
+        if plain is None or plain["file_count"] == 0:
+            continue
+        for variant, guided in measured.items():
+            if variant == "plain":
+                continue
+            if (
+                plain["file_count"] == guided["file_count"]
+                and plain["impl_lines"] == guided["impl_lines"]
+                and plain["total_tokens"] == guided["total_tokens"]
+            ):
+                flagged.add((project, variant))
     return flagged
 
 
@@ -924,12 +972,16 @@ def test_status_text(variant_result):
 
 def generate_markdown(results, provider, harness, model, model_id, agent_tag,
                       skill_ver, record, encoder_loaded, harness_version=None,
-                      contamination=None):
+                      contamination=None, overview=None, jh_skill_ver=None):
     """Build the report of one run.
 
     The function states the harness version, because a harness version changes
     the prompt, the tool list, and the token accounting. A report that names no
     version cannot be reproduced.
+
+    The classic score table keeps its two columns so the README generator can
+    read it. The guided column is the jh + lccst variant. An overview section
+    lists all four variants without a score.
 
     contamination: set of (project, variant) pairs that look contaminated.
     """
@@ -950,7 +1002,12 @@ def generate_markdown(results, provider, harness, model, model_id, agent_tag,
     prompt_per_pass_text = prompt_per_pass_cell(record)
     passed_phases = int(record.get("passed_phases") or 0)
 
-    notes = [model_note(model_id or model, record["models"])]
+    notes = [
+        "> **Four variants.** A run measures `plain`, `jh`, `lccst`, and "
+        "`jh-lccst`. The score table compares `plain` with `jh + lccst`. The "
+        "overview lists all four without a score."
+    ]
+    notes.append(model_note(model_id or model, record["models"]))
     notes.append(prompt_note(record["prompt_verified"], read_prompt_token(WORKSPACE)))
     notes.append(token_note(record, encoder_loaded))
     flag = flag_note(record)
@@ -1013,6 +1070,7 @@ def generate_markdown(results, provider, harness, model, model_id, agent_tag,
 **Agent Tag:** {agent_tag}
 **Active Ecosystem MCPs:** {mcps}
 **Skill Protocol Engine:** {skill_ver}
+**jh Skill Version:** {jh_skill_ver or 'not stated'}
 **Python Runtime:** {versions['python']} | **pnpm:** {versions['pnpm']} | **Go:** {versions['go']}
 
 {chr(10).join(notes)}
@@ -1086,6 +1144,24 @@ behavioural proof in this report.
             ]
             md += f"| {project} | {variant.capitalize()} | " + " | ".join(marks) + " |\n"
 
+    if overview:
+        md += """
+## Variant Overview
+
+This table lists every variant of the run. It carries no score and no rank.
+The jh and lccst columns show what each skill produced on its own.
+
+| Project Target | Variant | Files | Lines | Tokens |
+| --- | --- | ---: | ---: | ---: |
+"""
+        for project in PROJECT_ORDER:
+            for variant in SKILL_VARIANTS:
+                data = overview[project][variant]
+                md += (
+                    f"| {project} | {VARIANT_LABELS[variant]} | {data['file_count']} | "
+                    f"{data['impl_lines']} | {data['total_tokens']} |\n"
+                )
+
     return md
 
 
@@ -1093,7 +1169,7 @@ def main():
     """Measure the workspace and write the report."""
     parser = argparse.ArgumentParser(
         description="Agent-agnostic benchmark: measures tokens, lines, features, "
-                    "and test results for plain vs skill-guided implementations."
+                    "and test results for four skill variants of two subprojects."
     )
     parser.add_argument("agent_tag", help="Agent directory name (provider-harness-model)")
     parser.add_argument("--provider", default="opencode-zen", help="Model provider, e.g. opencode-zen")
@@ -1130,6 +1206,8 @@ def main():
                 )
 
     skill_ver = extract_skill_version()
+    jh_skill_ver = extract_skill_version(WORKSPACE / "jh-SKILL.md")
+    overview = collect_skill_variants()
     record = load_telemetry(agent_tag)
     synthesize_missing_breakdown(record, results)
 
@@ -1138,7 +1216,7 @@ def main():
     report = generate_markdown(
         results, provider, harness, model, args.model_id, agent_tag,
         skill_ver, record, encoder_loaded, harness_version,
-        contamination=contamination
+        contamination=contamination, overview=overview, jh_skill_ver=jh_skill_ver
     )
     report_dir = PLAYGROUND / "benchmarks" / agent_tag
     report_dir.mkdir(parents=True, exist_ok=True)

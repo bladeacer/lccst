@@ -213,7 +213,7 @@ def check_seeded_workspace(report_dir: Path) -> None:
         check("State the run token" in text,
               "the prompt tells the model to state the run token")
         check("traps.md" in text, "the prompt names the traps file")
-        check("do not load or apply `SKILL.md` or `traps.md`" in text,
+        check("do not load or apply any skill file or `traps.md`" in text,
               "the prompt keeps the plain variant away from the traps")
 
     # The instructions of a run and the instructions of this repository are two

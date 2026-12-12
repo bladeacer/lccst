@@ -13,20 +13,24 @@ these instructions. A run that states no token is left out of the results.
 
 ## 1. Read the assignment
 
-The assignment names one subproject (`python-http-server`, `react-timer`, or
+The assignment names one subproject (`python-http-server` or
 `go-login-crud`), the required environment, and the scope. The assignment
 requests one variant only. If the host supplies a single `variant` value,
 implement only that value.
 
-Read `guide.md` before implementation. Both variants read the same file.
+Read `guide.md` before implementation. Every variant reads the same file. The
+variant decides which skill documents you load:
 
-- For `plain`, do not load or apply `SKILL.md` or `traps.md`.
-- For `skill-guided`, load and apply `SKILL.md` and `traps.md`.
+- For `plain`, do not load or apply any skill file or `traps.md`.
+- For `jh`, load and apply `jh-SKILL.md`. Follow its plan-first flow, then
+  implement the change.
+- For `lccst`, load and apply `SKILL.md` and `traps.md`.
+- For `jh-lccst`, load and apply `jh-SKILL.md`, `SKILL.md`, and `traps.md`.
 
 A `mode` value (`strict` or `lean`) is independent of the benchmark `variant`.
-Do not use a mode name in place of a variant name. The two variant names are
-`plain` and `skill-guided`. Always write the variant value that the assignment
-names.
+Do not use a mode name in place of a variant name. The four variant names are
+`plain`, `jh`, `lccst`, and `jh-lccst`. Always write the variant value that the
+assignment names.
 
 ## 2. Prepare the sandbox
 
@@ -57,11 +61,11 @@ plan once, before you write code:
 
 - The target path. Use `<subproject>/<variant>/` inside the current working
   directory.
-- The manifest. Use `pyproject.toml` for `python-http-server`, `package.json`
-  for `react-timer`, and `go.mod` for `go-login-crud`.
+- The manifest. Use `pyproject.toml` for `python-http-server` and `go.mod`
+  for `go-login-crud`.
 - The tools. Use the supplied toolchain list in `guide.md`.
-- The conventions. Use `guide.md`. For `skill-guided`, also use
-  the guardrails and the deliverables in `SKILL.md`.
+- The conventions. Use `guide.md`. For a skill variant, also use the
+  guardrails and the deliverables in the skill files that the variant names.
 
 The variant directory is empty. The manifest does not exist yet. You create
 the manifest in section 3.
@@ -82,9 +86,10 @@ Implement only the variant that the assignment names. Do not create the other
 variant, a second implementation, or extra files that the assignment does not
 ask for. A phase names one variant.
 
-For `skill-guided`, keep source and test files in the paths that `guide.md`
-states. Use explicit relative imports. Do not install a global package, create
-a symlink, or add a second toolchain. Do not change the configuration file of
+A `jh` variant may write `PLAN.md` in the variant directory before it writes
+source files. Keep source and test files in the paths that `guide.md` states.
+Use explicit relative imports. Do not install a global package, create a
+symlink, or add a second toolchain. Do not change the configuration file of
 the harness.
 
 ## 4. Keep the implementation lean

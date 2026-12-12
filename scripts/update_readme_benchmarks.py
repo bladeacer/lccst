@@ -29,8 +29,10 @@ ART_RE = re.compile(r"\*\*(\d+)\s+tokens?\*\*")
 SCORE_RE = re.compile(r"\*\*(\d+)%\*\*")
 VER_RE = re.compile(r"(\d+(?:\.\d+)*)")
 
-# The three subprojects that every run must cover.
+# The subprojects of earlier runs and of the current run matrix. A report
+# from either set may enter the table, so historical rows stay readable.
 PROJECTS = ("python-http-server", "react-timer", "go-login-crud")
+CURRENT_PROJECTS = ("python-http-server", "go-login-crud")
 
 # States that the notes of a report may hold.
 MEASURED = "measured"
@@ -102,8 +104,8 @@ class BenchmarkReport:
         """True when every check of the report passes.
 
         A report enters the README only when it names the version of the
-        harness, the run covers the three subprojects, both variants of every
-        subproject pass their tests, the skill-guided score of every
+        harness, the run covers the subprojects of its matrix, the guided
+        variant of every subproject passes its tests, the skill-guided score of every
         subproject is at least the plain score of the same subproject, every
         phase holds a settled count, the host store confirms the model of the
         run, and the model stated the run token of the instructions, the
@@ -125,7 +127,8 @@ class BenchmarkReport:
             return False
         if self.contaminated == "yes":
             return False
-        if {project.name for project in self.projects} != set(PROJECTS):
+        names = {project.name for project in self.projects}
+        if names != set(CURRENT_PROJECTS) and names != set(PROJECTS):
             return False
         return all(
             project.plain_test_status == "passed"

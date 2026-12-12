@@ -25,8 +25,8 @@ ROOT = Path(__file__).resolve().parent.parent
 # The subprojects and the variants that the Makefile pins. The test spells the
 # lists here, so a change in the Makefile that drops a session fails the check
 # instead of passing with fewer sessions.
-BENCH_SUBPROJECTS = ["python-http-server", "react-timer", "go-login-crud"]
-BENCH_VARIANTS = ["plain", "skill-guided"]
+BENCH_SUBPROJECTS = ["python-http-server", "go-login-crud"]
+BENCH_VARIANTS = ["plain", "jh", "lccst", "jh-lccst"]
 
 START_MARKER = "Starting one session per subproject variant"
 REPORT_MARKER = "bench-report"
