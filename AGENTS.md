@@ -123,8 +123,10 @@ Use `../jh/SKILL.md` for planning, implementation, version suggestions, and
 commit message suggestions. Use `../lccst/SKILL.md` for verification and commit
 clustering. Read these paths directly when no skill is installed in the host.
 A harness-installed skill or MCP server takes priority over the local files.
-When the work needs several commits, suggest one line that stages each cluster
-and commits it in order, using the VCS that the project uses.
+After a user prompt that changes code, show `### <commit message>` for every
+commit. One commit needs one heading. Several commits need one heading each,
+with one staging-and-commit line per commit, chained in order. Use the VCS
+that the project uses.
 
 ## One Commit At A Time
 

@@ -2,12 +2,15 @@
 
 # lccst (Locust)
 
-lccst handles messy workspace diffs by grouping changed files into verified,
-atomic Git commits. Operating as a deterministic workspace gatekeeper, it
-enforces single-responsibility, cohesion, and strict test-verification
-invariants through a lean, test-verified execution protocol.
+lccst groups changed files into verified, atomic Git commits. It keeps each
+commit focused on one domain and runs the project tests before the commit.
 
 > "Swarming your messy diffs before they reach production."
+
+jh is a separate skill that plans work in `PLAN.md`, implements the planned
+items, and suggests versions and commit messages. Use jh alone when you need
+bounded planning. See the [jh repository](https://github.com/bladeacer/jh).
+Use both skills when you need planning and verification in one loop.
 
 ## Quick start
 
@@ -28,6 +31,34 @@ Then ask: `Audit the active diff.` lccst returns a short cluster plan. Use
 `/swarm` to stage, test, and commit each cluster. For other install options,
 see [Installation](#installation).
 
+## What each skill does
+
+lccst verifies workspace changes and clusters them into atomic commits. Use
+lccst alone when you need a test-verified commit plan without a plan file.
+
+jh plans work in `PLAN.md`. It implements the listed items, runs the checks,
+suggests versions, and clears finished versions into changelogs. Use jh alone
+when you need bounded planning and implementation.
+
+Use both skills for the full loop. jh scopes and implements the work. lccst
+verifies the result and clusters the commits. The cross-calls below keep the
+loop in one reply chain.
+
+## Working with jh
+
+lccst verifies changes and asks jh for plan audits and commit intent. jh asks
+lccst for project context and the quality gate. Each cross-call makes one hop.
+
+`SKILL.md` holds the call map. `/init` reads jh `/version`. `/audit`,
+`/verify`, and `/compliance` ask jh for an audit-only `/check`. `/swarm`
+previews jh `/plan`, `/check`, and `/clear`. `/version` reports both tool
+versions without a cross-call. `/tooling`, `/lint`, `/format`, `/test`, and
+`/build` stay local. Each cross-call passes a `caller` marker and a `callDepth`
+of `1`. A callee never calls back at that depth. Without jh, each call is a
+no-op and the reply keeps its local fields.
+
+Both repos dogfood lccst and jh during development.
+
 ## Installation
 
 Install the skill, the MCP server, or both. After any install, follow
@@ -37,7 +68,7 @@ Install the skill, the MCP server, or both. After any install, follow
 
 - `npx`: `npx skills add bladeacer/lccst` needs Node.js 22.20 or newer. It
   writes `.agents/skills/lccst/` and links the agents it finds. Use `-a` to pick
-  agents; DeepSeek Harness needs a manual copy.
+  agents. DeepSeek Harness needs a manual copy.
 - `Release`: Save `SKILL.md` from the
   [releases page](https://github.com/bladeacer/lccst/releases) as
   `.agents/skills/lccst/SKILL.md`.
@@ -68,7 +99,7 @@ Pi, and DeepSeek Harness read it. Claude Code needs a copy or symlink in
 | OpenCode v2 | `.opencode/skills/lccst/SKILL.md` | `opencode.jsonc` | `/lccst` |
 | Pi | `.pi/skills/lccst/SKILL.md` | `.pi/mcp.json` | `/skill:lccst` |
 
-**Claude Code** - `.mcp.json`; approve the project server once:
+**Claude Code** - `.mcp.json`. Approve the project server once:
 
 ```json
 {"mcpServers":{"lccst":{"type":"stdio","command":"node","args":["<path>"]}}}
@@ -76,7 +107,7 @@ Pi, and DeepSeek Harness read it. Claude Code needs a copy or symlink in
 
 CLI: `claude mcp add --scope project lccst -- node <path>`.
 
-**Hermes** - `~/.hermes/config.yaml`; run `hermes skills trust` once:
+**Hermes** - `~/.hermes/config.yaml`. Run `hermes skills trust` once:
 
 ```yaml
 mcp_servers:
@@ -99,7 +130,7 @@ CLI: `hermes mcp add lccst --command node --args <path>`. Put `--args` last.
 }
 ```
 
-**OpenCode v1** - same files; the server name sits directly under `mcp`:
+**OpenCode v1** - same files. The server name sits directly under `mcp`:
 
 ```jsonc
 {
@@ -110,10 +141,10 @@ CLI: `hermes mcp add lccst --command node --args <path>`. Put `--args` last.
 ```
 
 Both versions: `opencode mcp add lccst -- node <path>`. V2 writes the project
-config; non-interactive V1 writes the global config. V2 reads the plural skill
-folder; early V1 reads the singular folder. Later V1 builds read both.
+config. Non-interactive V1 writes the global config. V2 reads the plural skill
+folder. Early V1 reads the singular folder. Later V1 builds read both.
 
-**Pi** - `.pi/mcp.json`; trust the project first:
+**Pi** - `.pi/mcp.json`. Trust the project first:
 
 ```json
 {"mcpServers":{"lccst":{"command":"node","args":["<path>"]}}}
@@ -180,27 +211,6 @@ Each commit runs the declared test command. An intermediate commit never leaves
 a failing test. For commit message wording, lccst follows the jh standard when
 jh is installed. Without jh, lccst suggests a conventional commit subject.
 
-## Working with jh
-
-lccst is the deterministic gatekeeper for verification. jh plans the work,
-owns the version, and suggests commit messages. Each skill works on its own.
-Both work well together by design.
-
-`SKILL.md` holds the call map. `/init` reads jh `/version`. `/audit`,
-`/verify`, and `/compliance` ask jh for an audit-only `/check`. `/swarm`
-previews jh `/plan`, `/check`, and `/clear`. `/version` reports both tool
-versions without a cross-call. `/tooling`, `/lint`, `/format`, `/test`, and
-`/build` stay local. Each cross-call passes a `caller` marker and a `callDepth`
-of `1`. A callee never calls back at that depth. Without jh, each call is a
-no-op and the reply keeps its local fields.
-
-This is lighter than a framework that owns the workspace. `PLAN.md` and Git
-history stay human-readable and editable. Plain-text conventions give graceful
-degradation and no lock-in. The end goal is small diffs, bounded versions, and
-human control. Both repos dogfood lccst and jh while they are developed.
-
-For more details, see the [jh repository](https://github.com/bladeacer/jh).
-
 ## Runtime Modes
 
 ### Bare Skill Mode
@@ -211,15 +221,14 @@ manually. This mode needs no server, dependencies, or background processes.
 ### MCP Server Mode
 
 The server at `src/index.ts` builds to `dist/index.js`. It exposes the commands
-as MCP tools. The skill runs on its own; the server is an optional programmatic
+as MCP tools. The skill runs on its own. The server is an optional programmatic
 front end.
 
-Every path-taking tool accepts `path` (default `.`). Absolute paths are
-preserved; `~` expands to `$HOME`; set `LCCST_WORKSPACE` to override the
-workspace root. The state-changing tools (`init`, `audit`, `swarm`, `lint`,
-`format`, `test`, `build`, `verify`) also accept `mode` (`strict` or `lean`,
-default `strict`). The server records and echoes the mode; the caller enforces
-it.
+Every path-taking tool accepts `path` (default `.`). Absolute paths stay as they
+are. `~` expands to `$HOME`. Set `LCCST_WORKSPACE` to override the workspace
+root. The state-changing tools (`init`, `audit`, `swarm`, `lint`, `format`,
+`test`, `build`, `verify`) also accept `mode` (`strict` or `lean`, default
+`strict`). The server records and echoes the mode. The caller enforces it.
 
 - `dryRun`: accepted by `/swarm`, `/verify`, `/lint`, `/format`, `/test`, and
   `/build`. It reports the action without running it.
