@@ -10,10 +10,12 @@
       "lccst": {
         "type": "local",
         "command": ["node", "dist/index.js"],
+        "enabled": false
       },
       "lccst-telemetry": {
         "type": "local",
         "command": ["node", "playground/benchmarks/mcp-telemetry/build/index.js"],
+        "enabled": true
       }
     }
   }
