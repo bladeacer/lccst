@@ -359,8 +359,10 @@ make bench-list         # List the models that the picker offers
 The picker lists the models available from each supported harness and presents
 a fuzzy search interface. Type part of a model name and press Enter to select
 one. Without `fzf`, the picker asks for a filter and a number instead. A model
-is offered only when it supports tool calling, text input, and text output. The
-run happens in an isolated clean room outside the repository.
+is offered only when its provider names a supported harness and when it
+supports tool calling, text input, and text output. Models of other providers,
+such as `openrouter/...`, stay out. The run happens in an isolated clean room
+outside the repository.
 
 The picker needs a terminal, because the evaluation runs actual models and
 consumes tokens. Set `BENCH_ALLOW_PIPE=1` to allow scripts to choose models

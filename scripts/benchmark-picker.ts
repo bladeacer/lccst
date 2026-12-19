@@ -34,6 +34,25 @@ export const HARNESSES: Harness[] = [
   { name: "kilo", config: "kilo.json" }
 ];
 
+/**
+ * Providers whose models the picker offers.
+ *
+ * A harness lists models of many providers. An opencode list holds models of
+ * `openrouter`, for example. The run compares the two harnesses, so the menu
+ * keeps only the models that name a harness as their provider.
+ */
+const HARNESS_PROVIDERS = new Set(HARNESSES.map((harness) => harness.name));
+
+/**
+ * Say whether one model names a supported harness as its provider.
+ *
+ * A free model of another provider stays out of the menu, even when a harness
+ * exposes it and the registry states no charge for it.
+ */
+export function isHarnessModel(choice: Choice): boolean {
+  return HARNESS_PROVIDERS.has(choice.provider);
+}
+
 /** Model identifier of one free model, such as `:free` or `-free`. */
 const FREE_MODEL = /(:free|-free|\/free)$/;
 
@@ -284,10 +303,10 @@ export function listModels(harness: string): string[] {
 /**
  * Build the list of choices for every harness that the path holds.
  *
- * The function drops every model that costs tokens and every model that cannot
- * run a phase. The price test and the agentic test are separate, so a paid
- * model stays out under `BENCH_ALL_MODELS=1` while a free image model stays out
- * under every setting.
+ * The function drops every model that costs tokens, every model that cannot
+ * run a phase, and every model whose provider does not name a harness. The
+ * price test and the agentic test are separate, so a paid model stays out under
+ * `BENCH_ALL_MODELS=1` while a free image model stays out under every setting.
  */
 export function collectChoices(
   freeOnly: boolean,
@@ -297,7 +316,12 @@ export function collectChoices(
   for (const harness of HARNESSES) {
     for (const id of listModels(harness.name)) {
       const choice = toChoice(harness.name, id);
-      if (choice && isAgentic(choice, models) && (!freeOnly || isFree(choice, models))) {
+      if (
+        choice &&
+        isHarnessModel(choice) &&
+        isAgentic(choice, models) &&
+        (!freeOnly || isFree(choice, models))
+      ) {
         choices.push(choice);
       }
     }
@@ -526,7 +550,7 @@ async function main(): Promise<void> {
   );
   console.log(
     `The registry described ${models.size} models. ` +
-      `The menu offers ${choices.length} agentic models. ` +
+      `The menu offers ${choices.length} agentic models of the supported harnesses. ` +
       (freeOnly ? "Set BENCH_ALL_MODELS=1 for every model." : "")
   );
   console.log(

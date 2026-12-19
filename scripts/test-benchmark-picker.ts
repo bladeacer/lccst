@@ -8,6 +8,7 @@ import {
   isAgentic,
   isFree,
   isFreeByPrice,
+  isHarnessModel,
   pipeRefusal,
   toChoice
 } from "./benchmark-picker.js";
@@ -227,6 +228,22 @@ assert(
   HARNESSES.every((harness) => harness.config.endsWith(".json")),
   "every harness names a configuration file"
 );
+assert(
+  isHarnessModel(toChoice("opencode", "opencode/hy4-flash-free")!),
+  "an opencode model belongs to a harness"
+);
+assert(
+  isHarnessModel(toChoice("kilo", "kilo/nvidia/nemotron-3.5-lightning:free")!),
+  "a kilo model belongs to a harness"
+);
+assert(
+  !isHarnessModel(toChoice("opencode", "openrouter/google/gemma:free")!),
+  "a model of another provider stays out of the menu"
+);
+assert(
+  !isHarnessModel(toChoice("kilo", "deepseek/deepseek-flash")!),
+  "a model of another provider stays out under either harness"
+);
 
 // -- Terminal guard -----------------------------------------------
 assert(pipeRefusal({}, true) === null, "a terminal may start a run");
@@ -245,6 +262,10 @@ if (discovered.length > 0) {
   assert(
     discovered.every((choice) => isFree(choice)),
     "discovery keeps only free models by default"
+  );
+  assert(
+    discovered.every((choice) => isHarnessModel(choice)),
+    "discovery keeps only models of the supported harnesses"
   );
   assert(
     discovered.every((choice) => choice.tag.includes(choice.harness)),
