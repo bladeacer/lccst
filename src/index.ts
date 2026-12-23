@@ -852,7 +852,7 @@ export function clusterHunks(lines: string[]): Cluster[] {
 // --- MCP Server -----------------------------------------------------
 const server = new McpServer({
   name: "lccst-locust",
-  version: "4.9.0",
+  version: "4.10.0",
 });
 
 // Prompt: load SKILL.md into context
@@ -1417,7 +1417,7 @@ export async function invokeJh(
         params: {
           protocolVersion: "2025-06-18",
           capabilities: {},
-          clientInfo: { name: "lccst", version: "4.9.0" },
+          clientInfo: { name: "lccst", version: "4.10.0" },
         },
       }) + "\n",
     );

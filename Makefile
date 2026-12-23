@@ -1,4 +1,4 @@
-.PHONY: help default build test tag release clean clean-telemetry bench-update bench-list bench-config bench-model benchmark-free benchmark-run benchmark-report bench-cleanup telemetry-build benchmark-dryrun test_swarm test_telemetry test_e2e test_picker test_picker_tty test_mcp test_report test_bench_run test_bench_leak test_sanity telemetry-settle
+.PHONY: help default build test tag release clean clean-telemetry bench-update bench-list bench-config bench-model bench-connection benchmark-free benchmark-run benchmark-report bench-cleanup telemetry-build benchmark-dryrun test_swarm test_telemetry test_e2e test_picker test_picker_tty test_mcp test_report test_bench_run test_bench_leak test_bench_connection test_sanity telemetry-settle
 
 VERSION      ?= $(shell node -p "require('./package.json').version")
 HARNESS      ?= opencode
@@ -124,6 +124,7 @@ help:
 	@echo "  make test_picker        Run benchmark picker unit tests"
 	@echo "  make test_report        Run benchmark report and README table tests"
 	@echo "  make test_bench_leak    Check that the seeded documents hold no scoring terms"
+	@echo "  make bench-connection   E2E-check that every free model resolves"
 	@echo "  make test_picker_tty    Run benchmark picker tests in a pseudo terminal"
 	@echo "  make test_e2e           Run telemetry end-to-end tests on real harnesses"
 	@echo "  make test_bench_run     Check the expanded benchmark-run recipe of the Makefile"
@@ -194,6 +195,11 @@ test_bench_run:
 # because a run whose server never starts records no phase.
 test_sanity: telemetry-build
 	pnpm tsx scripts/test-bench-sanity.ts $(SANITY_HARNESS)
+
+# The end-to-end model check launches every free model of the picker in a
+# clean room and compares the model that the harness names with the registry.
+bench-connection:
+	pnpm tsx scripts/test-bench-connection.ts --all-free
 
 test_parity:
 	pnpm tsx scripts/test-parity.ts
@@ -277,7 +283,15 @@ benchmark-free: telemetry-build
 # report would then name a model that never ran, so the check refuses the run
 # before the clean room is built.
 bench-model:
-	@if [ "$(HARNESS)" = "kiro-cli" ]; then \
+	@if [ "$(HARNESS)" = "opencode" ]; then \
+		echo "[Harness] End-to-end check that $(HARNESS) resolves $(BENCH_MODEL_ID)..."; \
+		pnpm tsx scripts/test-bench-connection.ts "$(BENCH_MODEL_ID)" || { \
+			echo "[Harness] The harness cannot resolve the model $(BENCH_MODEL_ID)."; \
+			echo "[Harness] A harness that falls back starts a different model, so the"; \
+			echo "[Harness] run would measure a model that the report does not name."; \
+			exit 1; \
+		}; \
+	elif [ "$(HARNESS)" = "kiro-cli" ]; then \
 		echo "[Harness] Checking that $(HARNESS) offers $(BENCH_MODEL_ID)..."; \
 		MODELS="$$(timeout 120 $(HARNESS) chat --list-models 2>/dev/null | tr -d '\r')"; \
 		# kiro-cli lists bare model names, so match the model part of BENCH_MODEL_ID. \

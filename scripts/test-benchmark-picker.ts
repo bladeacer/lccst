@@ -10,7 +10,8 @@ import {
   isFreeByPrice,
   isHarnessModel,
   pipeRefusal,
-  toChoice
+  toChoice,
+  toV1Choice
 } from "./benchmark-picker.js";
 
 let passed = 0;
@@ -223,7 +224,10 @@ assert(
 );
 
 // -- Harness registry ---------------------------------------------
-assert(HARNESSES.length >= 2, "the registry holds at least two harnesses");
+assert(
+  HARNESSES.length === 1 && HARNESSES[0].name === "opencode",
+  "the registry holds only opencode"
+);
 assert(
   HARNESSES.every((harness) => harness.config.endsWith(".json")),
   "every harness names a configuration file"
@@ -233,12 +237,26 @@ assert(
   "an opencode model belongs to a harness"
 );
 assert(
-  isHarnessModel(toChoice("kilo", "kilo/nvidia/nemotron-3.5-lightning:free")!),
-  "a kilo model belongs to a harness"
-);
-assert(
   !isHarnessModel(toChoice("opencode", "openrouter/google/gemma:free")!),
   "a model of another provider stays out of the menu"
+);
+assert(
+  !isHarnessModel(toChoice("opencode", "openrouter/stealth/space-bunny-alpha")!),
+  "an openrouter model of no charge stays excluded"
+);
+
+// -- opencode v1 flavour ------------------------------------------
+const v1 = toV1Choice("v1@opencode/hy4-flash-free")!;
+assert(v1.harness === "opencode-v1", "a v1 entry names the v1 harness");
+assert(v1.provider === "opencode", "a v1 entry keeps its provider");
+assert(v1.tag.startsWith("v1-"), "a v1 tag names the flavour");
+assert(
+  toV1Choice("opencode/hy4-flash-free") === null,
+  "a v2 entry holds no v1 prefix"
+);
+assert(
+  v1.tag !== toChoice("opencode", "opencode/hy4-flash-free")!.tag,
+  "a v1 tag differs from a v2 tag"
 );
 assert(
   !isHarnessModel(toChoice("kilo", "deepseek/deepseek-flash")!),

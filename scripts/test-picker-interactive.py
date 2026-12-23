@@ -29,9 +29,8 @@ import fcntl
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-HARNESSES = ("opencode", "kilo")
+HARNESSES = ("opencode",)
 OPENCODE_MODEL = "opencode/stub-model-free"
-KILO_MODEL = "kilo/stub-model-free"
 RUN_TAG = "opencode-opencode-stub-model-free"
 TIMEOUT_S = 300
 
@@ -52,12 +51,14 @@ def check(condition: bool, name: str) -> None:
 def make_stubs(directory: Path) -> Path:
     """Put a stub in place of every harness that the picker may call."""
     directory.mkdir(parents=True, exist_ok=True)
-    for harness, model in zip(HARNESSES, (OPENCODE_MODEL, KILO_MODEL)):
+    for harness, model in zip(HARNESSES, (OPENCODE_MODEL,)):
         stub = directory / harness
         stub.write_text(
             "#!/bin/sh\n"
             'case "$1" in\n'
-            f'  models) echo "{model}"; exit 0 ;;\n'
+            '  models) echo "' + model + '"; exit 0 ;;\n'
+            '  run) echo "> build · ' + model.split("/")[1] + '"; echo "STUB cwd=$(pwd)"; '
+            'echo "STUB args: $*"; echo "STUB state=$XDG_STATE_HOME"; exit 0 ;;\n'
             '  *) echo "STUB cwd=$(pwd)"; echo "STUB args: $*"; '
             'echo "STUB state=$XDG_STATE_HOME"; exit 0 ;;\n'
             "esac\n"
@@ -175,7 +176,6 @@ def run_interactive_case() -> None:
     plain = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", transcript)
     expect(plain, r"lccst benchmark picker", "the picker greets the user")
     expect(plain, re.escape(OPENCODE_MODEL), "the stub model appears in the menu")
-    expect(plain, re.escape(KILO_MODEL), "the menu holds both stub harnesses")
     expect(plain, r"agentic models", "the picker states that it dropped the other models")
     expect(plain, r"Run name: " + re.escape(RUN_TAG), "the picker shows the run name")
     expect(plain, r"STUB cwd=", "the harness starts in the clean room")

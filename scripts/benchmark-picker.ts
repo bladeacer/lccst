@@ -30,26 +30,37 @@ export interface Harness {
 
 /** The harnesses that the playground supports. */
 export const HARNESSES: Harness[] = [
-  { name: "opencode", config: "opencode.json" },
-  { name: "kilo", config: "kilo.json" }
+  { name: "opencode", config: "opencode.json" }
 ];
+
+/**
+ * Providers whose models the picker never offers.
+ *
+ * An opencode list holds the models of `openrouter`, and an openrouter entry
+ * routes the request to another upstream model than the one the menu showed.
+ * The report would then name a model that never ran, so the picker drops the
+ * provider before it offers a model of it.
+ */
+const EXCLUDED_PROVIDERS = new Set(["openrouter"]);
 
 /**
  * Providers whose models the picker offers.
  *
- * A harness lists models of many providers. An opencode list holds models of
- * `openrouter`, for example. The run compares the two harnesses, so the menu
- * keeps only the models that name a harness as their provider.
+ * A harness lists models of many providers. The run compares the harnesses,
+ * so the menu keeps only the models that name a harness as their provider.
  */
 const HARNESS_PROVIDERS = new Set(HARNESSES.map((harness) => harness.name));
 
 /**
- * Say whether one model names a supported harness as its provider.
+ * Say whether one model names a provider that the picker offers.
  *
- * A free model of another provider stays out of the menu, even when a harness
- * exposes it and the registry states no charge for it.
+ * A model of an excluded provider stays out of the menu first, even when a
+ * harness exposes it and the registry states no charge for it.
  */
 export function isHarnessModel(choice: Choice): boolean {
+  if (EXCLUDED_PROVIDERS.has(choice.provider)) {
+    return false;
+  }
   return HARNESS_PROVIDERS.has(choice.provider);
 }
 
@@ -113,6 +124,8 @@ export interface RegistryModel {
   output: string[];
   /** Say whether the model can call a tool. */
   toolCall: boolean;
+  /** Display name that the registry states for the model. */
+  name?: string;
 }
 
 /** Models of the registry, keyed by the identifier that a harness prints. */
@@ -142,6 +155,24 @@ export function toChoice(harness: string, id: string): Choice | null {
     id: trimmed,
     tag: `${provider}-${harness}-${model.replace(UNSAFE_NAME, "-")}`
   };
+}
+
+/**
+ * Split the model identifier of one opencode v1 entry.
+ *
+ * A v1 entry carries the `v1@` prefix, and the provider sits behind it, as in
+ * `v1@opencode/deepseek-v4.1-flash-free`. The function strips the prefix, and
+ * it keeps `v1` in the harness name, so a run of the v1 flavour names it.
+ */
+export function toV1Choice(id: string): Choice | null {
+  if (!id.startsWith("v1@")) {
+    return null;
+  }
+  const inner = toChoice("opencode", id.slice(3));
+  if (!inner) {
+    return null;
+  }
+  return { ...inner, harness: "opencode-v1", tag: `v1-${inner.tag}` };
 }
 
 /**
@@ -239,7 +270,8 @@ export function collectRegistryModels(registry: unknown): RegistryModels {
         cost: asRecord(entry?.cost),
         input: toTokens(modalities.input),
         output: toTokens(modalities.output),
-        toolCall: entry?.tool_call === true
+        toolCall: entry?.tool_call === true,
+        name: typeof entry?.name === "string" ? entry.name : undefined
       });
     }
   }
@@ -284,16 +316,53 @@ function asRecord(value: unknown): Record<string, unknown> {
  * the picker can skip it without failing the run.
  */
 export function listModels(harness: string): string[] {
-  // kiro-cli does not have a 'models' command, so hardcode its supported models
-  if (harness === "kiro-cli") {
-    return [
-      "kiro-cli/qwen3-coder-next"
-    ];
+  if (harness === "opencode") {
+    return listOpencodeModels();
   }
   const result = spawnSync(harness, ["models"], { encoding: "utf-8", timeout: 60000 });
   if (result.error || result.status !== 0) {
     return [];
   }
+  return readModelLines(result);
+}
+
+/**
+ * Read the model identifiers of opencode, and name the flavour in each model.
+ *
+ * One binary serves two flavours. The v2 flavour answers `opencode models`,
+ * and the v1 flavour answers through the `v1` subcommand. An error message is
+ * the only fingerprint: a wrong positional argument makes the v2 flavour say
+ * `positional argument` and the v1 flavour say `positional arguments`. The
+ * function asks that question first, and it reads the list of the flavour
+ * that the binary serves.
+ *
+ * Every identifier of the v1 list gets the prefix `v1@`, so a report and a
+ * run name state which flavour offered the model. The Makefile turns the
+ * prefix into the `v1` subcommand at launch.
+ */
+export function listOpencodeModels(): string[] {
+  const probe = spawnSync("opencode", ["models", "list"], {
+    encoding: "utf-8",
+    timeout: 60000
+  });
+  const error = `${probe.stderr ?? ""}${probe.stdout ?? ""}`;
+  if (error.includes("positional arguments")) {
+    return readModelList("opencode", []).map((id) => `v1@${id}`);
+  }
+  return readModelList("opencode", ["models"]);
+}
+
+/** Run one command and return its spawn result. */
+function readModelList(command: string, args: string[]): string[] {
+  const result = spawnSync(command, args, { encoding: "utf-8", timeout: 60000 });
+  if (result.error || result.status !== 0) {
+    return [];
+  }
+  return readModelLines(result);
+}
+
+/** Split the output of a models command into model identifiers. */
+function readModelLines(result: { stdout?: string }): string[] {
   return (result.stdout ?? "")
     .split("\n")
     .map((line) => line.trim())
@@ -315,7 +384,9 @@ export function collectChoices(
   const choices: Choice[] = [];
   for (const harness of HARNESSES) {
     for (const id of listModels(harness.name)) {
-      const choice = toChoice(harness.name, id);
+      const choice = harness.name === "opencode"
+        ? toV1Choice(id) ?? toChoice(harness.name, id.replace(/^v1@/, "opencode/"))
+        : toChoice(harness.name, id);
       if (
         choice &&
         isHarnessModel(choice) &&
