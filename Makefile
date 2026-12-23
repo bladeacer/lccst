@@ -359,11 +359,11 @@ benchmark-run: clean-telemetry bench-model
 bench-config:
 ifdef CONFIG_FILE
 	@echo "[Harness] Using custom agent config template: $(CONFIG_FILE)"
-	@cp "$(CONFIG_FILE)" "$(BENCH_WORKSPACE)/"
+	@cp "$(CONFIG_FILE)" "$(BENCH_WORKSPACE)/harness-config/"
 else
 	@echo "[Harness] Writing the $(BENCH_CONFIG) agent configuration..."
-	@mkdir -p "$(BENCH_WORKSPACE)"
-	@echo "$$GENERATE_HARNESS_CONFIG" > "$(BENCH_WORKSPACE)/$(BENCH_CONFIG)"
+	@mkdir -p "$(BENCH_WORKSPACE)/harness-config"
+	@echo "$$GENERATE_HARNESS_CONFIG" > "$(BENCH_WORKSPACE)/harness-config/$(BENCH_CONFIG)"
 endif
 
 telemetry-settle:
