@@ -91,7 +91,7 @@ block = session_block(result.stdout)
 check(block is not None, "the dry run prints the session block")
 
 if block is not None:
-    launches = result.stdout.count('--prompt "Read AGENTS.md')
+    launches = result.stdout.count("opencode --standalone run")
     check(
         launches == len(BENCH_SUBPROJECTS) * len(BENCH_VARIANTS),
         f"the recipe launches one session per subproject and variant ({launches} launches)",

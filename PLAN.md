@@ -57,10 +57,12 @@ Files:
 
 Check: make test_bench_run
 
-- [ ] Run the opencode sessions with `opencode run` instead of the terminal
+- [x] Run the opencode sessions with `opencode run` instead of the terminal
   interface. The terminal interface parks on the screen after the reply, and
   the user must press Ctrl-C to reach the next session. `opencode run` prints
   the reply and leaves, so a run needs no user input.
+- [x] Pass the task as the positional message of `opencode run`, because the
+  subcommand reads no `--prompt` flag.
 
 ### test(benchmark): Run the maintainer benchmark campaign
 

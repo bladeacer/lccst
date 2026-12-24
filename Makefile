@@ -80,7 +80,7 @@ endef
 # the part table, and the settle step reads that table, so a kilo phase can
 # state the run token like an opencode phase does.
 define RUN_VARIANT_SESSION
-echo "[Harness] Session: $(1) / $(2)"; cd "$(BENCH_WORKSPACE)" && $(BENCH_HARNESS_CONFIG)="$(BENCH_WORKSPACE)/harness-config" $(BENCH_HARNESS_STATE) $(BENCH_HARNESS_DATA) $(HARNESS) $(BENCH_HARNESS_PRIVATE) run $(BENCH_HARNESS_MODEL) --prompt "$(call SINGLE_VARIANT_TASK,$(1),$(2))" || { STATUS=$$?; echo "[Harness] The harness left with status $$STATUS for $(1)/$(2). Continuing with the next session."; };
+echo "[Harness] Session: $(1) / $(2)"; cd "$(BENCH_WORKSPACE)" && $(BENCH_HARNESS_CONFIG)="$(BENCH_WORKSPACE)/harness-config" $(BENCH_HARNESS_STATE) $(BENCH_HARNESS_DATA) $(HARNESS) $(BENCH_HARNESS_PRIVATE) run $(BENCH_HARNESS_MODEL) "$(call SINGLE_VARIANT_TASK,$(1),$(2))" || { STATUS=$$?; echo "[Harness] The harness left with status $$STATUS for $(1)/$(2). Continuing with the next session."; };
 endef
 CONFIG_FILE  ?=
 
