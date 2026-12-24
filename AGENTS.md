@@ -123,10 +123,48 @@ Use `../jh/SKILL.md` for planning, implementation, version suggestions, and
 commit message suggestions. Use `../lccst/SKILL.md` for verification and commit
 clustering. Read these paths directly when no skill is installed in the host.
 A harness-installed skill or MCP server takes priority over the local files.
+
+### Commit message conventions
+
+These rules are the neutral starting point that the skills carry. A project
+may add its own scopes and footers in its AGENTS.md, but it must keep these
+rules.
+
+Use Conventional Commits: `<type>(<scope>): <description>`.
+
+- Keep the subject up to 72 characters. Start with a verb, end it without a
+  full stop, and use British English.
+- Choose the smallest honest type. A small docs, build, or tooling update gets
+  `chore(docs)`, `chore(build)`, or `chore(tools)`, not `feat(docs)`. Reserve
+  `feat` for a change that adds a capability for the user of the project.
+- Never repeat the type as the scope. Write `docs: ...`, not `docs(docs)`.
+  Omit the scope when it is plainly obvious, and use no scope when the change
+  touches the whole repository.
+- Name the scope from the scope table or the `commit.scopes` list that the
+  project declares. Never invent a scope. A project with no table takes the
+  top-level directory as the scope, and `config` for root config files.
+- One component and one intent per commit. Split a change that touches two
+  components into two commits. Explain why the change was needed. Never
+  repeat what the diff shows.
+
+### Suggesting a commit
+
+Suggest a commit message. Do not run the commit yourself unless the user asks
+for it, even when the change is complete and the tree holds the files. The
+user reviews and confirms the message first.
+
 After a user prompt that changes code, show `### <commit message>` for every
-commit. One commit needs one heading. Several commits need one heading each,
-with one staging-and-commit line per commit, chained in order. Use the VCS
-that the project uses.
+commit. One commit needs one heading, and it states why the scope fits. Several
+commits need one heading each, with one staging-and-commit line per commit,
+chained in order with `&&`, so a failed step stops the chain. Use the VCS that
+the project uses.
+
+Before the suggestions, run `git status --short` and read every unstaged
+modification, staged entry, and untracked file. Put every path the change
+produced into exactly one commit, including regenerated artifacts, so a run of
+the chain leaves no work behind. A path that predates the change and is
+unrelated stays out of the chain, and the suggestions name it as left alone.
+Regenerated artifacts ride with the commit that triggers them.
 
 ## One Commit At A Time
 
@@ -220,24 +258,12 @@ docs/changelogs/      Per-version changelogs and the index
 
 ## Committing Changes
 
-When you make changes, suggest a commit message to the user rather than
-committing automatically. The user reviews and confirms the message before the
-commit is created. Describe the intent of the change, not just the files that
-changed.
+The shared planning section in this file states the commit message rules and
+the suggestion flow. lccst adds these project rules:
 
-### Commit Format
-
-Use Conventional Commits. The format is `<type>(<scope>): <description>`.
-
-* Keep the subject up to 72 characters. Start with a verb.
-* Do not end the subject with a full stop. Use British English.
-* Name the scope of the component that the change serves, such as `audit`,
-  `swarm`, `telemetry`, or `docs`.
-* Do not repeat the type as the scope. Omit a scope that is plainly obvious.
-* Use no scope when the change touches the whole repository.
-* Split a change that touches two components into two commits.
-* Never invent a scope.
-* Explain why the change was needed. Never repeat what the diff shows.
+- Name the scope of the component that the change serves, such as `audit`,
+  `swarm`, or `telemetry`.
+- Use no scope when the change touches the whole repository.
 
 ### One Commit At A Time
 
@@ -245,13 +271,6 @@ Do one thing in a commit. Split the rest into another commit.
 Solve the problem in the task. Never solve the next task.
 Keep the diff small. A large diff hides a large defect.
 Commit no secret and no `.env` file.
-
-After you finish a change, suggest a commit message.
-Do not run the commit yourself unless the user asks for it.
-Give the message in a fenced block. State why the scope fits the change.
-When the change needs more than one commit, give a shell one-liner that
-chains the commits in order. Give the one-liner in a fenced block. Join
-each commit with `&&`.
 
 ### Editing SKILL.md
 
