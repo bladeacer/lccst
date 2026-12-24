@@ -49,6 +49,19 @@ Check: make test_picker
 - [ ] Cover in `scripts/test-bench-run.py` that the session command carries
   `XDG_DATA_HOME` and that it points inside the workspace.
 
+### feat(benchmark): Run every benchmark session without user input
+
+Files:
+- edit `Makefile`
+- edit `scripts/test-bench-run.py`
+
+Check: make test_bench_run
+
+- [ ] Run the opencode sessions with `opencode run` instead of the terminal
+  interface. The terminal interface parks on the screen after the reply, and
+  the user must press Ctrl-C to reach the next session. `opencode run` prints
+  the reply and leaves, so a run needs no user input.
+
 ### test(benchmark): Run the maintainer benchmark campaign
 
 Check: make test_bench_setup

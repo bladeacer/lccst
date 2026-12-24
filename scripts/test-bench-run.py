@@ -107,6 +107,10 @@ if block is not None:
         "every session points XDG_DATA_HOME inside the workspace",
     )
     check(
+        " run " in block,
+        "every session uses the run subcommand that leaves on its own",
+    )
+    check(
         result.stdout.count("mkdir") >= 1
         and "harness-data" in result.stdout,
         "the recipe creates the harness-data directory",
