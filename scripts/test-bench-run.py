@@ -102,6 +102,16 @@ if block is not None:
         "the recipe announces one session per subproject and variant",
     )
     check(
+        "XDG_DATA_HOME=" in block
+        and "harness-data" in block,
+        "every session points XDG_DATA_HOME inside the workspace",
+    )
+    check(
+        result.stdout.count("mkdir") >= 1
+        and "harness-data" in result.stdout,
+        "the recipe creates the harness-data directory",
+    )
+    check(
         '--prompt "$SESSION_TASK"' not in result.stdout,
         "no prompt reads a shell variable that no loop iteration sets",
     )

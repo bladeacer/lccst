@@ -43,6 +43,11 @@ BENCH_HARNESS_MODEL ?= $(if $(filter kilo kiro-cli,$(HARNESS)),--model $(BENCH_M
 # directory of the harness at the clean room. Both harnesses read the state
 # directory from `XDG_STATE_HOME`.
 BENCH_HARNESS_STATE ?= XDG_STATE_HOME=$(BENCH_WORKSPACE)/harness-state
+# The data directory of a harness holds the record of the model that the user
+# last used. A harness restores that record after it starts, and the restored
+# model wins over the model in the configuration of the run. The run points
+# the data directory at the clean room, so the record of the user stays out.
+BENCH_HARNESS_DATA ?= XDG_DATA_HOME=$(BENCH_WORKSPACE)/harness-data
 # The clean room sits outside the repository, so a harness can never reach a
 # tracked file of the project and no ancestor instruction file can reach it.
 # The path is resolved to an absolute form, because the separation check
@@ -74,7 +79,7 @@ endef
 # reads that table, so a kilo phase can state the run token like an opencode
 # phase does.
 define RUN_VARIANT_SESSION
-echo "[Harness] Session: $(1) / $(2)"; cd "$(BENCH_WORKSPACE)" && $(BENCH_HARNESS_CONFIG)="$(BENCH_WORKSPACE)/harness-config" $(BENCH_HARNESS_STATE) $(HARNESS) $(BENCH_HARNESS_PRIVATE) $(BENCH_HARNESS_MODEL) --prompt "$(call SINGLE_VARIANT_TASK,$(1),$(2))" || { STATUS=$$?; echo "[Harness] The harness left with status $$STATUS for $(1)/$(2). Continuing with the next session."; };
+echo "[Harness] Session: $(1) / $(2)"; cd "$(BENCH_WORKSPACE)" && $(BENCH_HARNESS_CONFIG)="$(BENCH_WORKSPACE)/harness-config" $(BENCH_HARNESS_STATE) $(BENCH_HARNESS_DATA) $(HARNESS) $(BENCH_HARNESS_PRIVATE) $(BENCH_HARNESS_MODEL) --prompt "$(call SINGLE_VARIANT_TASK,$(1),$(2))" || { STATUS=$$?; echo "[Harness] The harness left with status $$STATUS for $(1)/$(2). Continuing with the next session."; };
 endef
 CONFIG_FILE  ?=
 
@@ -331,7 +336,7 @@ benchmark-run: clean-telemetry bench-model
 	@$(call guard_workspace)
 	@$(call assert_separate_instructions)
 	@rm -rf "$(BENCH_WORKSPACE)"
-	@mkdir -p "$(BENCH_WORKSPACE)/harness-config" "$(BENCH_WORKSPACE)/harness-state"
+	@mkdir -p "$(BENCH_WORKSPACE)/harness-config" "$(BENCH_WORKSPACE)/harness-state" "$(BENCH_WORKSPACE)/harness-data"
 	@echo "[Harness] Seeding the workspace files once for all sessions..."
 	@# The run seeds both skills, the guide, the traps, and the prompt only.
 	@# The rubric stays in `playground/README.md`, which the run never copies,

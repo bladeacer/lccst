@@ -27,6 +27,28 @@ Check: make test_picker
 - [x] Cover the opencode-only scope, the openrouter filter, and the v1/v2
   distinction in `scripts/test-benchmark-picker.ts`.
 
+### fix(benchmark): Isolate the harness data directory in the clean room
+
+Files:
+- edit `Makefile`
+- edit `scripts/test-bench-connection.ts`
+- edit `scripts/test-bench-run.py`
+
+Check: make test_picker
+
+- [ ] Add `BENCH_HARNESS_DATA ?= XDG_DATA_HOME=$(BENCH_WORKSPACE)/harness-data`
+  next to `BENCH_HARNESS_STATE`, and pass it in every session command. A
+  harness that restores the last used model reads it from the data directory,
+  so a run must not read the data directory of the user.
+- [ ] Create `harness-data` in the workspace in `benchmark-run`, next to
+  `harness-config` and `harness-state`.
+- [ ] Set `XDG_DATA_HOME` in the environment of `resolveModelId` in
+  `scripts/test-bench-connection.ts`. The check wrote its sessions into the
+  data directory of the user, and the restored model there then leaked into
+  later runs.
+- [ ] Cover in `scripts/test-bench-run.py` that the session command carries
+  `XDG_DATA_HOME` and that it points inside the workspace.
+
 ### test(benchmark): Run the maintainer benchmark campaign
 
 Check: make test_bench_setup

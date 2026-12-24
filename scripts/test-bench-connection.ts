@@ -88,7 +88,11 @@ function resolveModelId(harness: string, modelId: string, workspace: string): st
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     OPENCODE_CONFIG_DIR: configDir,
-    XDG_STATE_HOME: path.join(workspace, "harness-state")
+    XDG_STATE_HOME: path.join(workspace, "harness-state"),
+    // The data directory of the harness holds the record of the model that a
+    // session last used. A record from this check must not reach the user, and
+    // a record of the user must not change the model that this check resolves.
+    XDG_DATA_HOME: path.join(workspace, "harness-data")
   };
   const result = spawnSync(
     harness,
