@@ -225,8 +225,8 @@ assert(
 
 // -- Harness registry ---------------------------------------------
 assert(
-  HARNESSES.length === 1 && HARNESSES[0].name === "opencode",
-  "the registry holds only opencode"
+  HARNESSES.map((harness) => harness.name).join(",") === "opencode,kilo2,kilo",
+  "the registry holds opencode, kilo2, and kilo"
 );
 assert(
   HARNESSES.every((harness) => harness.config.endsWith(".json")),

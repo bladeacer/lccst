@@ -89,26 +89,32 @@ stays in `playground/README.md`, which the run never copies, so the model
 under test cannot read the scoring. The target
 writes the run token to `prompt-token.txt` and to the last line of `AGENTS.md`.
 The target then starts the harness in the foreground with the `BENCH_TASK`
-prompt, so the user can steer the run. Both harnesses open their terminal
-interface and receive the prompt through `--prompt`; the run uses no headless
-subcommand. The run points the configuration
+prompt, so the user can steer the run. The harnesses open their terminal
+interface and receive the task as the positional message of the `run`
+subcommand; the run uses no headless subcommand. The run points the
+configuration
 directory of the harness at the clean room, and it starts a private server, so
 the plugins, skills, agents, and servers of the user cannot change the
 measurement. A background service of a user read the global configuration
 document when it started, so a run must not attach to that service. The run also
 points the state directory of the harness at the clean room through
-`XDG_STATE_HOME`, and it names the model on the command line for Kilo and
-Kiro CLI. A harness restores the model that the user last chose for each
+`XDG_STATE_HOME`, and it names the model on the command line for Kilo, Kilo2,
+and Kiro CLI. A harness restores the model that the user last chose for each
 agent, and the restored model wins over the model in the configuration of a
 run. A run that reads the
 state directory of the user would measure the model of the user. A harness that
 leaves with a non-zero status does not stop the target, because the settle
 step and the report must still run. The target settles the token counts, writes
-the report, removes the clean room, and refreshes the README table.
+the report, removes the clean room, and refreshes the README table. A caller
+can pass extra harness flags through `HARNESS_OPTIONS` and extra environment
+variables through `BENCH_HARNESS_ENV`, so Kilo2 and a future harness accept
+custom options without a recipe change.
 
-Each run writes its own telemetry file, at `runtime-telemetry.json` inside the
-clean room. The harness passes the path in `LCCST_TELEMETRY_FILE`, so two runs
-cannot write into one file.
+Each run writes its own telemetry file, at
+`artifacts/<run-token>/runtime-telemetry.json` inside the clean room. The
+directory is keyed by the run token, so two runs can never share one file. The
+harness passes the path in `LCCST_TELEMETRY_FILE`, and the report reads the
+token-keyed file first and the legacy paths as fallbacks.
 
 The scanner applies one file filter and one test command to both variants, and
 it scores both with the same rubric. A run enters the README table only when

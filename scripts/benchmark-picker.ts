@@ -28,9 +28,11 @@ export interface Harness {
   config: string;
 }
 
-/** The harnesses that the playground supports. */
+/** The harnesses that the playground supports. Kilo2 mirrors kilo. */
 export const HARNESSES: Harness[] = [
-  { name: "opencode", config: "opencode.json" }
+  { name: "opencode", config: "opencode.json" },
+  { name: "kilo2", config: "kilo.json" },
+  { name: "kilo", config: "kilo.json" }
 ];
 
 /**
@@ -649,6 +651,16 @@ async function main(): Promise<void> {
   console.log(`Model:    ${choice.id}`);
   console.log(`Run name: ${choice.tag}\n`);
 
+  // A caller can pass custom model or harness options through the environment,
+  // so the picker forwards them to the run. A future harness needs no picker
+  // change to receive its own options.
+  const passthrough: string[] = [];
+  for (const key of ["HARNESS_OPTIONS", "BENCH_HARNESS_ENV"]) {
+    if (process.env[key]) {
+      passthrough.push(`${key}=${process.env[key]}`);
+    }
+  }
+
   const result = spawnSync(
     "make",
     [
@@ -658,7 +670,8 @@ async function main(): Promise<void> {
       `PROVIDER=${choice.provider}`,
       `MODEL_NAME=${choice.model.replace(UNSAFE_NAME, "-")}`,
       `BENCH_MODEL_ID=${choice.id}`,
-      `BENCH_CONFIG=${harnessOf(choice.harness).config}`
+      `BENCH_CONFIG=${harnessOf(choice.harness).config}`,
+      ...passthrough
     ],
     { cwd: ROOT, stdio: "inherit" }
   );

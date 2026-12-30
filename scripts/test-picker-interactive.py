@@ -179,7 +179,7 @@ def run_interactive_case() -> None:
     expect(plain, r"agentic models", "the picker states that it dropped the other models")
     expect(plain, r"Run name: " + re.escape(RUN_TAG), "the picker shows the run name")
     expect(plain, r"STUB cwd=", "the harness starts in the clean room")
-    expect(plain, r"--prompt", "the harness receives the task prompt")
+    expect(plain, r"run ", "the harness receives the run subcommand")
     expect(plain,
            r"STUB state=/tmp/lccst-bench-" + re.escape(RUN_TAG) + r"/harness-state",
            "the run points the state directory of the harness at the clean room")
@@ -232,13 +232,13 @@ def check_seeded_workspace(report_dir: Path) -> None:
     # plugin of the user. The run must start a private server instead.
     check("BENCH_HARNESS_PRIVATE" in makefile,
           "the run starts a private server instead of the background service")
-    check('$(HARNESS) $(BENCH_HARNESS_PRIVATE) $(BENCH_HARNESS_MODEL) --prompt' in makefile,
+    check('run $(BENCH_HARNESS_MODEL)' in makefile,
           "the run keeps the harness in the terminal interface with a prompt")
     # A harness restores the model that the user last chose for each agent, and
     # the restored model wins over the model in the configuration of the run.
     # The run must name the model on the command line, or the run measures the
     # model of the user.
-    check("BENCH_HARNESS_MODEL ?= $(if $(filter kilo kiro-cli,$(HARNESS)),--model" in makefile,
+    check("BENCH_HARNESS_MODEL ?= $(if $(filter kilo kilo2 kiro-cli,$(HARNESS)),--model" in makefile,
           "the run names the model on the command line for a harness that accepts it")
     check("XDG_STATE_HOME=$(BENCH_WORKSPACE)/harness-state" in makefile,
           "the run points the state directory of the harness at the clean room")
