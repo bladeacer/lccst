@@ -40,6 +40,13 @@ const HARNESSES: Harness[] = [
     model: "kilo/stepfun/step-3.7-flash:free",
     flags: [],
     configVariables: ["KILO_CONFIG_DIR"]
+  },
+  {
+    name: "kilo2",
+    config: "kilo.json",
+    model: "kilo2/stepfun/step-3.7-flash:free",
+    flags: [],
+    configVariables: ["KILO_CONFIG_DIR"]
   }
 ];
 

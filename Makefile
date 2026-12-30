@@ -23,7 +23,7 @@ BENCH_CONFIG   ?= $(if $(filter opencode,$(HARNESS)),opencode.json,kilo.json)
 # The clean room holds its own configuration directory for the harness. The
 # global configuration directory of the user holds plugins, skills, and agents
 # that change the prompt and the tool list, so the run must not read it.
-BENCH_HARNESS_CONFIG ?= $(if $(filter opencode,$(HARNESS)),OPENCODE_CONFIG_DIR,$(if $(filter kilo,$(HARNESS)),KILO_CONFIG_DIR,HARNESS_CONFIG_DIR))
+BENCH_HARNESS_CONFIG ?= $(if $(filter opencode,$(HARNESS)),OPENCODE_CONFIG_DIR,$(if $(filter kilo kilo2,$(HARNESS)),KILO_CONFIG_DIR,HARNESS_CONFIG_DIR))
 # The global configuration document of the user holds MCP servers and plugins.
 # A run must not read that document, and no variable redirects it, so the run
 # must not attach to the background service of the user, because that service
@@ -37,7 +37,15 @@ BENCH_HARNESS_PRIVATE ?= $(if $(filter opencode,$(HARNESS)),--standalone,)
 # Kilo and Kiro CLI accept `--model`. The OpenCode terminal interface has no
 # such flag, so the run relies on the configuration of the clean room for that
 # harness.
-BENCH_HARNESS_MODEL ?= $(if $(filter kilo kiro-cli,$(HARNESS)),--model $(BENCH_MODEL_ID),)
+BENCH_HARNESS_MODEL ?= $(if $(filter kilo kilo2 kiro-cli,$(HARNESS)),--model $(BENCH_MODEL_ID),)
+# Extra command-line options that the harness launch receives after `run`,
+# before the task. A script or a caller sets `HARNESS_OPTIONS` to pass
+# harness-specific flags without editing this file. The options apply to every
+# harness, so a future harness needs no recipe change.
+HARNESS_OPTIONS ?=
+# Extra environment variables for the harness, given as `NAME=value` pairs
+# separated by spaces. The launch prefixes them on each session command.
+BENCH_HARNESS_ENV ?=
 # The state directory also holds the prompt history and the list of recent
 # models of the user. A run must not read it, so the run points the state
 # directory of the harness at the clean room. Both harnesses read the state
@@ -80,7 +88,7 @@ endef
 # the part table, and the settle step reads that table, so a kilo phase can
 # state the run token like an opencode phase does.
 define RUN_VARIANT_SESSION
-echo "[Harness] Session: $(1) / $(2)"; cd "$(BENCH_WORKSPACE)" && $(BENCH_HARNESS_CONFIG)="$(BENCH_WORKSPACE)/harness-config" $(BENCH_HARNESS_STATE) $(BENCH_HARNESS_DATA) $(HARNESS) $(BENCH_HARNESS_PRIVATE) run $(BENCH_HARNESS_MODEL) "$(call SINGLE_VARIANT_TASK,$(1),$(2))" || { STATUS=$$?; echo "[Harness] The harness left with status $$STATUS for $(1)/$(2). Continuing with the next session."; };
+echo "[Harness] Session: $(1) / $(2)"; cd "$(BENCH_WORKSPACE)" && $(BENCH_HARNESS_ENV) $(BENCH_HARNESS_CONFIG)="$(BENCH_WORKSPACE)/harness-config" $(BENCH_HARNESS_STATE) $(BENCH_HARNESS_DATA) $(HARNESS) $(BENCH_HARNESS_PRIVATE) run $(BENCH_HARNESS_MODEL) $(HARNESS_OPTIONS) "$(call SINGLE_VARIANT_TASK,$(1),$(2))" || { STATUS=$$?; echo "[Harness] The harness left with status $$STATUS for $(1)/$(2). Continuing with the next session."; };
 endef
 CONFIG_FILE  ?=
 
@@ -248,9 +256,12 @@ BENCH_PROMPT_TOKEN ?= $(shell python3 -c "import hashlib,sys;print(hashlib.sha25
 # repository is not an ancestor of the clean room, and the run points the
 # configuration directory of the harness at the clean room.
 
-# Every run writes its own telemetry file. A shared file would mix the phases of
-# two runs, and a later report would sum the counts of both.
-BENCH_TELEMETRY_FILE := $(BENCH_WORKSPACE)/runtime-telemetry.json
+# Every run writes its own telemetry file. The directory of the file is keyed
+# by the run token, so two runs can never share one file, even when two runs
+# use the same model tag. The directory sits in the clean room, so one run
+# cannot reach the file of another run.
+BENCH_TELEMETRY_DIR := $(BENCH_WORKSPACE)/artifacts/$(BENCH_PROMPT_TOKEN)
+BENCH_TELEMETRY_FILE := $(BENCH_TELEMETRY_DIR)/runtime-telemetry.json
 
 # The harness reads the telemetry file from this variable. The path sits in the
 # clean room, so one run cannot reach the file of another run.
@@ -343,7 +354,7 @@ benchmark-run: telemetry-build clean-telemetry bench-model
 	@$(call guard_workspace)
 	@$(call assert_separate_instructions)
 	@rm -rf "$(BENCH_WORKSPACE)"
-	@mkdir -p "$(BENCH_WORKSPACE)/harness-config" "$(BENCH_WORKSPACE)/harness-state" "$(BENCH_WORKSPACE)/harness-data"
+	@mkdir -p "$(BENCH_WORKSPACE)/harness-config" "$(BENCH_WORKSPACE)/harness-state" "$(BENCH_WORKSPACE)/harness-data" "$(BENCH_TELEMETRY_DIR)"
 	@echo "[Harness] Seeding the workspace files once for all sessions..."
 	@# The run seeds both skills, the guide, the traps, and the prompt only.
 	@# The rubric stays in `playground/README.md`, which the run never copies,
@@ -385,6 +396,7 @@ telemetry-settle:
 	else \
 		FILE=$(BENCH_DIR)/runtime-telemetry.json; \
 	fi; \
+	echo "[Harness] Settling from $$FILE"; \
 	node $(TELEMETRY_MCP_DIR)/build/settle.js "$$FILE" "$(BENCH_WORKSPACE)"
 
 bench-report: telemetry-settle
