@@ -301,8 +301,14 @@ benchmark-free: telemetry-build
 # A harness that cannot resolve the pinned model starts a different model. The
 # report would then name a model that never ran, so the check refuses the run
 # before the clean room is built.
+#
+# A caller that knows the harness resolves a model which the `models` list does
+# not name can set `BENCH_SKIP_MODEL_CHECK=1` to skip the check. The report
+# still names the model that ran, so a wrong pin shows up in the report.
 bench-model:
-	@if [ "$(HARNESS)" = "opencode" ]; then \
+	@if [ "$(BENCH_SKIP_MODEL_CHECK)" = "1" ]; then \
+		echo "[Harness] Skipping the model check for $(BENCH_MODEL_ID) (BENCH_SKIP_MODEL_CHECK=1)."; \
+	elif [ "$(HARNESS)" = "opencode" ]; then \
 		echo "[Harness] End-to-end check that $(HARNESS) resolves $(BENCH_MODEL_ID)..."; \
 		pnpm tsx scripts/test-bench-connection.ts "$(BENCH_MODEL_ID)" || { \
 			echo "[Harness] The harness cannot resolve the model $(BENCH_MODEL_ID)."; \
