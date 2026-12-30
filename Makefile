@@ -280,6 +280,18 @@ define GENERATE_HARNESS_CONFIG
   "model": "$(BENCH_MODEL_ID)",
   "instructions": ["AGENTS.md"],
   "snapshot": false,
+  "providers": {
+    "$(PROVIDER)": {
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "{env:INF_URL}",
+        "apiKey": "{env:INF_KEY}"
+      },
+      "models": {
+        "$(MODEL_NAME)": { "modelID": "$(MODEL_NAME)", "name": "$(MODEL_NAME)" }
+      }
+    }
+  },
   "permissions": [
     { "action": "read", "resource": "*", "effect": "allow" },
     { "action": "edit", "resource": "*", "effect": "allow" },
