@@ -481,6 +481,48 @@ class TelemetryFileTest(unittest.TestCase):
             __import__("json").dumps(payload)
         )
 
+    def write_token_keyed(self, payload, token="abc12345"):
+        """Write the telemetry file into the token-keyed directory."""
+        import json
+
+        (self.workspace / "prompt-token.txt").write_text(f"{token}\n")
+        directory = self.workspace / "artifacts" / token
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "runtime-telemetry.json").write_text(json.dumps(payload))
+
+    def with_workspace(self):
+        """Swap WORKSPACE for the temporary one and restore it after the test."""
+        original = scanner.WORKSPACE
+        scanner.WORKSPACE = self.workspace
+        return original
+
+    def test_reads_the_token_keyed_file(self):
+        """The report reads the telemetry directory keyed by the run token."""
+        self.write_token_keyed({"total_tokens": 250, "model_turns": 3, "phases": []})
+        original = self.with_workspace()
+        try:
+            self.assertEqual(
+                scanner.select_telemetry_file("tag"),
+                self.workspace / "artifacts" / "abc12345" / "runtime-telemetry.json",
+            )
+            record = scanner.load_telemetry("tag")
+        finally:
+            scanner.WORKSPACE = original
+        self.assertEqual(record["total_tokens"], 250)
+
+    def test_the_token_keyed_file_wins_over_the_legacy_file(self):
+        """A run must not sum the phases of two storage layouts."""
+        import json
+
+        self.write({"total_tokens": 1, "phases": []})
+        self.write_token_keyed({"total_tokens": 250, "phases": []})
+        original = self.with_workspace()
+        try:
+            record = scanner.load_telemetry("tag")
+        finally:
+            scanner.WORKSPACE = original
+        self.assertEqual(record["total_tokens"], 250)
+
     def test_reads_the_workspace_file(self):
         self.write({"total_tokens": 100, "model_turns": 2, "phases": []})
         original = scanner.WORKSPACE
@@ -490,7 +532,6 @@ class TelemetryFileTest(unittest.TestCase):
         finally:
             scanner.WORKSPACE = original
         self.assertEqual(record["total_tokens"], 100)
-
     def test_token_state_requires_a_measured_breakdown(self):
         self.write({"total_tokens": 0, "phases": []})
         original = scanner.WORKSPACE

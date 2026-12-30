@@ -553,10 +553,18 @@ def extract_skill_version(only=None):
 def select_telemetry_file(agent_tag):
     """Return the one telemetry file of the run.
 
-    The function reads the first file that exists, so a run never sums the
-    phases of two runs into one report.
+    A run keys its telemetry directory by the run token, so the reader reads
+    the token from the workspace first and resolves
+    `artifacts/<token>/runtime-telemetry.json`. The legacy paths stay as
+    fallbacks, so reports of older layouts still load. The function reads the
+    first file that exists, so a run never sums the phases of two runs into
+    one report.
     """
-    candidates = [
+    candidates = []
+    token = read_prompt_token(WORKSPACE)
+    if token:
+        candidates.append(WORKSPACE / "artifacts" / token / "runtime-telemetry.json")
+    candidates += [
         WORKSPACE / "runtime-telemetry.json",
         PLAYGROUND / agent_tag / "runtime-telemetry.json",
         PLAYGROUND / "benchmarks" / "runtime-telemetry.json",
