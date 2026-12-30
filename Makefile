@@ -23,13 +23,17 @@ BENCH_CONFIG   ?= $(if $(filter opencode,$(HARNESS)),opencode.json,kilo.json)
 # The clean room holds its own configuration directory for the harness. The
 # global configuration directory of the user holds plugins, skills, and agents
 # that change the prompt and the tool list, so the run must not read it.
-BENCH_HARNESS_CONFIG ?= $(if $(filter opencode,$(HARNESS)),OPENCODE_CONFIG_DIR,$(if $(filter kilo kilo2,$(HARNESS)),KILO_CONFIG_DIR,HARNESS_CONFIG_DIR))
+# Kilo2 does not read the v1 `KILO_CONFIG_DIR` variable, so each harness gets
+# the variable name that it reads. A run that sets the wrong name lets the
+# harness read the global configuration of the user, and the run then measures
+# the permissions, the plugins, and the model of the user.
+BENCH_HARNESS_CONFIG ?= $(if $(filter opencode,$(HARNESS)),OPENCODE_CONFIG_DIR,$(if $(filter kilo,$(HARNESS)),KILO_CONFIG_DIR,$(if $(filter kilo2,$(HARNESS)),KILO2_CONFIG_DIR,HARNESS_CONFIG_DIR)))
 # The global configuration document of the user holds MCP servers and plugins.
 # A run must not read that document, and no variable redirects it, so the run
 # must not attach to the background service of the user, because that service
 # read the document when it started. The flag makes the harness start a private
 # server that reads only the configuration of the clean room.
-BENCH_HARNESS_PRIVATE ?= $(if $(filter opencode,$(HARNESS)),--standalone,)
+BENCH_HARNESS_PRIVATE ?= $(if $(filter opencode kilo kilo2,$(HARNESS)),--standalone,)
 # The state directory of a harness holds the model that the user last chose for
 # each agent. A harness restores that model after it starts, and the restored
 # model wins over the model in the configuration of the run. The run would then
@@ -38,6 +42,12 @@ BENCH_HARNESS_PRIVATE ?= $(if $(filter opencode,$(HARNESS)),--standalone,)
 # such flag, so the run relies on the configuration of the clean room for that
 # harness.
 BENCH_HARNESS_MODEL ?= $(if $(filter kilo kilo2 kiro-cli,$(HARNESS)),--model $(BENCH_MODEL_ID),)
+# A non-interactive run cannot answer a permission question, so the harness
+# must auto-approve every action that the clean-room config allows. The config
+# names the allowed actions, and this flag tells the harness to accept them
+# without a prompt. OpenCode rejects an unknown flag in some versions, so the
+# flag applies to the Kilo family only.
+BENCH_HARNESS_AUTO ?= $(if $(filter kilo kilo2,$(HARNESS)),--auto,)
 # Extra command-line options that the harness launch receives after `run`,
 # before the task. A script or a caller sets `HARNESS_OPTIONS` to pass
 # harness-specific flags without editing this file. The options apply to every
@@ -88,7 +98,7 @@ endef
 # the part table, and the settle step reads that table, so a kilo phase can
 # state the run token like an opencode phase does.
 define RUN_VARIANT_SESSION
-echo "[Harness] Session: $(1) / $(2)"; cd "$(BENCH_WORKSPACE)" && $(BENCH_HARNESS_ENV) $(BENCH_HARNESS_CONFIG)="$(BENCH_WORKSPACE)/harness-config" $(BENCH_HARNESS_STATE) $(BENCH_HARNESS_DATA) $(HARNESS) $(BENCH_HARNESS_PRIVATE) run $(BENCH_HARNESS_MODEL) $(HARNESS_OPTIONS) "$(call SINGLE_VARIANT_TASK,$(1),$(2))" || { STATUS=$$?; echo "[Harness] The harness left with status $$STATUS for $(1)/$(2). Continuing with the next session."; };
+echo "[Harness] Session: $(1) / $(2)"; cd "$(BENCH_WORKSPACE)" && $(BENCH_HARNESS_ENV) $(BENCH_HARNESS_CONFIG)="$(BENCH_WORKSPACE)/harness-config" $(BENCH_HARNESS_STATE) $(BENCH_HARNESS_DATA) $(HARNESS) $(BENCH_HARNESS_PRIVATE) run $(BENCH_HARNESS_MODEL) $(BENCH_HARNESS_AUTO) $(HARNESS_OPTIONS) "$(call SINGLE_VARIANT_TASK,$(1),$(2))" || { STATUS=$$?; echo "[Harness] The harness left with status $$STATUS for $(1)/$(2). Continuing with the next session."; };
 endef
 CONFIG_FILE  ?=
 
@@ -270,21 +280,28 @@ define GENERATE_HARNESS_CONFIG
   "model": "$(BENCH_MODEL_ID)",
   "instructions": ["AGENTS.md"],
   "snapshot": false,
+  "permissions": [
+    { "action": "read", "resource": "*", "effect": "allow" },
+    { "action": "edit", "resource": "*", "effect": "allow" },
+    { "action": "shell", "resource": "*", "effect": "allow" }
+  ],
   "mcp": {
-    "lccst": {
-      "enabled": false
-    },
-    "headroom": {
-      "enabled": false
-    },
-    "lccst-telemetry": {
-      "type": "local",
-      "command": ["node", "$(BENCH_MCP_PATH)"],
-      "cwd": "$(BENCH_WORKSPACE)",
-      "environment": {
-        "LCCST_TELEMETRY_FILE": "$(BENCH_TELEMETRY_FILE)"
+    "servers": {
+      "lccst": {
+        "disabled": true
       },
-      "enabled": true
+      "headroom": {
+        "disabled": true
+      },
+      "lccst-telemetry": {
+        "type": "local",
+        "command": ["node", "$(BENCH_MCP_PATH)"],
+        "cwd": "$(BENCH_WORKSPACE)",
+        "environment": {
+          "LCCST_TELEMETRY_FILE": "$(BENCH_TELEMETRY_FILE)"
+        },
+        "disabled": false
+      }
     }
   }
 }
@@ -393,6 +410,10 @@ else
 	@echo "[Harness] Writing the $(BENCH_CONFIG) agent configuration..."
 	@mkdir -p "$(BENCH_WORKSPACE)/harness-config"
 	@echo "$$GENERATE_HARNESS_CONFIG" > "$(BENCH_WORKSPACE)/harness-config/$(BENCH_CONFIG)"
+ifneq ($(filter kilo2,$(HARNESS)),)
+	@echo "[Harness] Writing the workspace-root config for kilo2..."
+	@echo "$$GENERATE_HARNESS_CONFIG" > "$(BENCH_WORKSPACE)/kilo.json"
+endif
 endif
 
 telemetry-settle:

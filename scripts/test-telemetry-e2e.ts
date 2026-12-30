@@ -46,7 +46,9 @@ const HARNESSES: Harness[] = [
     config: "kilo.json",
     model: "kilo2/stepfun/step-3.7-flash:free",
     flags: [],
-    configVariables: ["KILO_CONFIG_DIR"]
+    // Kilo2 does not read the v1 `KILO_CONFIG_DIR` variable. A run that sets
+    // that name lets the harness read the global configuration of the user.
+    configVariables: ["KILO2_CONFIG_DIR"]
   }
 ];
 

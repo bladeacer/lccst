@@ -45,7 +45,10 @@ const HARNESSES: Harness[] = [
     name: "kilo",
     config: "kilo.json",
     model: "kilo/stepfun/step-3.7-flash:free",
-    flags: [],
+    // The Kilo family attaches to the background service of the user without
+    // the flag. That service read the global configuration when it started,
+    // so an attached run does not measure the configuration of the clean room.
+    flags: ["--standalone"],
     configVariables: ["KILO_CONFIG_DIR"],
     namesModel: true
   },
@@ -53,8 +56,13 @@ const HARNESSES: Harness[] = [
     name: "kilo2",
     config: "kilo.json",
     model: "kilo2/stepfun/step-3.7-flash:free",
-    flags: [],
-    configVariables: ["KILO_CONFIG_DIR"],
+    // Kilo2 attaches to the background service of the user without the flag.
+    // That service read the global configuration when it started, so an
+    // attached run does not measure the configuration of the clean room.
+    flags: ["--standalone"],
+    // Kilo2 does not read the v1 `KILO_CONFIG_DIR` variable. A run that sets
+    // that name lets the harness read the global configuration of the user.
+    configVariables: ["KILO2_CONFIG_DIR"],
     namesModel: true
   }
 ];
@@ -121,6 +129,13 @@ function writeConfig(workspace: string, harness: Harness): void {
     }
   };
   fs.writeFileSync(path.join(workspace, harness.config), `${JSON.stringify(config, null, 2)}\n`);
+  // Kilo2 loads project configuration from the workspace root only. The
+  // `KILO2_CONFIG_DIR` variable redirects the global directory, but the
+  // harness never reads the `harness-config` subdirectory as a project, so
+  // the root copy is the document that the harness reads for the clean room.
+  if (harness.name === "kilo2") {
+    fs.writeFileSync(path.join(workspace, harness.config), `${JSON.stringify(config, null, 2)}\n`);
+  }
 }
 
 /**
