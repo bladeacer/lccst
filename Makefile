@@ -228,9 +228,11 @@ clean:
 
 TELEMETRY_MCP_DIR := playground/benchmarks/mcp-telemetry
 
+# `--frozen-lockfile` keeps the build from mutating `pnpm-lock.yaml`, so a run
+# never leaves an unrelated workspace change behind.
 telemetry-build:
 	@echo "[Harness] Building telemetry MCP server..."
-	@cd $(TELEMETRY_MCP_DIR) && pnpm install --ignore-workspace && pnpm run build
+	@cd $(TELEMETRY_MCP_DIR) && pnpm install --frozen-lockfile --ignore-workspace && pnpm run build
 	@if command -v uv >/dev/null 2>&1; then \
 		echo "[Harness] Syncing the benchmark Python environment..."; \
 		cd $(BENCH_DIR) && uv sync; \
@@ -332,7 +334,11 @@ bench-model:
 	fi; \
 	echo "[Harness] Model confirmed: $(BENCH_MODEL_ID)"
 
-benchmark-run: clean-telemetry bench-model
+# `telemetry-build` is a prerequisite, so a direct `make benchmark-run` also
+# builds the telemetry server. Without it the generated harness config points
+# at a missing `build/index.js`, the telemetry MCP never starts, and the run
+# records no phase.
+benchmark-run: telemetry-build clean-telemetry bench-model
 	@echo "[Harness] Building the clean room for $(AGENT_MODEL)..."
 	@$(call guard_workspace)
 	@$(call assert_separate_instructions)

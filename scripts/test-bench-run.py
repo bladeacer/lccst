@@ -87,6 +87,14 @@ result = dry_run(tmpdir)
 
 check(result.returncode == 0, "make -n benchmark-run leaves with status 0")
 
+check(
+    "make --no-print-directory -n -- telemetry-build" in result.stdout
+    or "telemetry-build" in Path("Makefile").read_text().split(
+        "benchmark-run:", 1
+    )[1].split("\n", 1)[0],
+    "benchmark-run builds the telemetry server before the run",
+)
+
 block = session_block(result.stdout)
 check(block is not None, "the dry run prints the session block")
 
