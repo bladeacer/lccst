@@ -7,7 +7,6 @@ export const TELEMETRY_VARIABLE = "LCCST_TELEMETRY_FILE";
 /** Manifest of each subproject, which the phase must create. */
 export const PHASE_MANIFESTS = {
     "python-http-server": "pyproject.toml",
-    "react-timer": "package.json",
     "go-login-crud": "go.mod"
 };
 /** Build one empty step of the breakdown. */

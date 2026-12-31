@@ -25,7 +25,7 @@ A login system with user create, read, update, and delete operations.
 
 | Tool | Minimum version | Use |
 | --- | --- | --- |
-| Node.js | 20 | lccst server and React projects |
+| Node.js | 20 | lccst server and harness tooling |
 | pnpm | 9 | Node dependencies |
 | TypeScript | 5.4 | lccst source |
 | Python | 3.10 | Evaluation script |

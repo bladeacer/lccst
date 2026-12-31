@@ -15,7 +15,7 @@ server.tool("log_turn_telemetry", "Record the end of one benchmark phase. Call t
     "too early is not final. The server stores the time span of the phase, and " +
     "the host settles the token counts after the phase. Pass the subproject and " +
     "the variant only. Do not pass token values.", {
-    subproject: z.enum(["python-http-server", "react-timer", "go-login-crud"]),
+    subproject: z.enum(["python-http-server", "go-login-crud"]),
     variant: z.enum(["plain", "skill-guided"])
 }, async (args, extra) => {
     const phase = `${args.subproject} (${args.variant})`;

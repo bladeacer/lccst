@@ -11,41 +11,6 @@ for the specification. A trap never asks for a behaviour that `guide.md` does
 not state. A guard whose need the assignment does not state is waste, and the
 variant removes it.
 
-## pnpm 11 build approval
-
-pnpm 11 requires approval for packages that run build scripts. The Jest
-dependency `unrs-resolver` can stop an install until it is approved.
-
-If `unrs-resolver` stops the install:
-
-- Add `allow-builds=unrs-resolver` to `.npmrc`.
-- Or add `onlyBuiltDependencies: [unrs-resolver]` to `pnpm-workspace.yaml`.
-- Or run `pnpm approve-builds`.
-
-Then run `pnpm install --no-frozen-lockfile`.
-
-## React and TypeScript files
-
-Use a standard TypeScript and React project structure. Store components and
-tests in `.tsx` files.
-
-### Traps
-
-- **Missing `jest-environment-jsdom`**: Add it to `devDependencies` before
-  install.
-- **pnpm blocks `unrs-resolver`**: Add `allow-builds=unrs-resolver` before
-  install.
-- **`formatTime` floating-point drift**: Use
-  `Math.floor((seconds - totalSecs) * 10 + 0.0001)` or
-  `Math.round((seconds - totalSecs) * 10)`.
-- **`TimerDisplay` stores a copy in state**: Render `formatTime(time)` from
-  props. Remove local state.
-- **`ts-jest` rejects `toHaveTextContent`**: Read `.textContent` and compare
-  with `expect(...).toBe(...)`.
-- **Types that hold only casts**: A wrapper type that holds only casts
-  describes no data. Declare the real shapes: an interface for the data, typed
-  props, and typed function signatures.
-
 ## Python environment
 
 The benchmark removes `VIRTUAL_ENV`. Use `uv run python3`.

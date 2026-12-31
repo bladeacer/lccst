@@ -29,10 +29,8 @@ ART_RE = re.compile(r"\*\*(\d+)\s+tokens?\*\*")
 SCORE_RE = re.compile(r"\*\*(\d+)%\*\*")
 VER_RE = re.compile(r"(\d+(?:\.\d+)*)")
 
-# The subprojects of earlier runs and of the current run matrix. A report
-# from either set may enter the table, so historical rows stay readable.
-PROJECTS = ("python-http-server", "react-timer", "go-login-crud")
-CURRENT_PROJECTS = ("python-http-server", "go-login-crud")
+# The subprojects of the current run matrix.
+PROJECTS = ("python-http-server", "go-login-crud")
 
 # States that the notes of a report may hold.
 MEASURED = "measured"
@@ -128,7 +126,7 @@ class BenchmarkReport:
         if self.contaminated == "yes":
             return False
         names = {project.name for project in self.projects}
-        if names != set(CURRENT_PROJECTS) and names != set(PROJECTS):
+        if names != set(PROJECTS):
             return False
         return all(
             project.plain_test_status == "passed"
@@ -622,26 +620,6 @@ def _composite_score(r: BenchmarkReport) -> float:
     return 0.75 * guided + 0.15 * art_economy + 0.10 * fct_economy
 
 
-def matrix_key(r: BenchmarkReport) -> tuple[str, ...]:
-    """Return the sorted subproject names that a report covers."""
-    return tuple(sorted(project.name for project in r.projects))
-
-
-def group_by_matrix(
-    reports: list[BenchmarkReport],
-) -> dict[tuple[str, ...], list[BenchmarkReport]]:
-    """Group reports by the subproject matrix they cover.
-
-    A two-project run and a three-project run test different requirements, so
-    their averages and composite scores must not share one ranking. Groups
-    are ordered from the largest matrix to the smallest.
-    """
-    groups: dict[tuple[str, ...], list[BenchmarkReport]] = {}
-    for report in reports:
-        groups.setdefault(matrix_key(report), []).append(report)
-    return dict(sorted(groups.items(), key=lambda item: (-len(item[0]), item[0])))
-
-
 def reject_reason(r: BenchmarkReport) -> str:
     """State the first check that a report fails.
 
@@ -672,6 +650,9 @@ def reject_reason(r: BenchmarkReport) -> str:
     missing = [name for name in PROJECTS if name not in names]
     if missing:
         return "the run skipped " + ", ".join(missing)
+    unexpected = sorted(name for name in names if name not in PROJECTS)
+    if unexpected:
+        return "the run covered subprojects outside the matrix: " + ", ".join(unexpected)
     # The gate needs both variants to pass their tests. A guided score below
     # the plain score is a warning, not a rejection.
     untested = [
@@ -708,14 +689,14 @@ def pick_top_n(
         str, list[tuple[tuple[int, ...], BenchmarkReport]]
     ],
     n: int = 3,
-) -> dict[tuple[str, ...], list[BenchmarkReport]]:
-    """Pick the top N agent-models for each subproject matrix.
+) -> list[BenchmarkReport]:
+    """Pick top N agent-models by performance and token efficiency.
 
     The function keeps the newest report of every run, and it rejects a report
     that fails any check of `BenchmarkReport.is_usable`. A report that measured
-    no tokens, that measured another model, or whose model never received the
-    project instructions must not rank a model. Reports of different matrix
-    sizes stay in separate ranked groups.
+    no tokens, that measured another model, that never received the project
+    instructions, or that covers a subproject outside the current matrix must
+    not rank a model.
     """
     latest: list[BenchmarkReport] = []
     for versions in reports_map.values():
@@ -726,12 +707,9 @@ def pick_top_n(
 
     latest = [r for r in latest if r.is_usable]
     if not latest:
-        return {}
+        return []
 
-    return {
-        key: sorted(group, key=_composite_score, reverse=True)[:n]
-        for key, group in group_by_matrix(latest).items()
-    }
+    return sorted(latest, key=_composite_score, reverse=True)[:n]
 
 
 def fmt_int(n: int) -> str:
@@ -1147,7 +1125,7 @@ def _verdict(composite: float) -> str:
 
 
 def generate_full_ranking_table(reports: list[BenchmarkReport]) -> str:
-    """Generate a ranked table for one subproject matrix, best to worst."""
+    """Generate a ranked table for the current benchmark matrix, best to worst."""
     if not reports:
         return ""
 
@@ -1196,29 +1174,27 @@ def generate_full_ranking_table(reports: list[BenchmarkReport]) -> str:
 
 
 def write_ranking_file(reports: list[BenchmarkReport]) -> None:
-    """Write the full model ranking to model-ranking.md, grouped by matrix."""
+    """Write the full model ranking to model-ranking.md."""
     if not reports:
         return
 
+    ranked = sorted(reports, key=_composite_score, reverse=True)
     lines = [
         "# Model Ranking",
         "",
-        f"Total runs: {len(reports)}",
+        f"Total runs: {len(ranked)}",
         "",
-        "> Ranked from best to worst by composite score within each subproject "
-        "matrix. The bounded 0-100 composite score weights guided robustness "
-        "(75%), ART economy (15%), and FCT economy (10%). Plain quality is "
-        "informational, and passing tests is an inclusion gate.",
+        "> Ranked from best to worst by composite score. The bounded 0-100 "
+        "composite score weights guided robustness (75%), ART economy (15%), "
+        "and FCT economy (10%). Plain quality is informational, and passing "
+        "tests is an inclusion gate.",
+        "",
+        generate_full_ranking_table(ranked),
         "",
     ]
-    for key, group in group_by_matrix(reports).items():
-        lines.append(f"## {len(key)}-Project Matrix")
-        lines.append("")
-        lines.append(generate_full_ranking_table(group))
-        lines.append("")
 
     RANKING_PATH.write_text("\n".join(lines), encoding="utf-8")
-    print(f"Wrote {RANKING_PATH} with {len(reports)} ranked runs.")
+    print(f"Wrote {RANKING_PATH} with {len(ranked)} ranked runs.")
 
 
 def update_readme(table_content: str, count: int = 0) -> None:
@@ -1296,11 +1272,10 @@ def main() -> None:
         else:
             rejected.append(report)
 
-    top_by_matrix = pick_top_n(reports_map)
-    top_count = sum(len(group) for group in top_by_matrix.values())
+    top = pick_top_n(reports_map)
     print(
         f"Found {len(reports_map)} agent-model(s), "
-        f"selected top {top_count} by performance."
+        f"selected top {len(top)} by performance."
     )
     for r in rejected:
         print(f"  Rejected {_fmt_backtick_tag(r)}: {reject_reason(r)}")
@@ -1308,33 +1283,26 @@ def main() -> None:
         warning = regression_warning(r)
         if warning:
             print(f"  Warning for {_fmt_backtick_tag(r)}: {warning}")
-    for group in top_by_matrix.values():
-        for r in group:
-            print(
-                f"  {_fmt_backtick_tag(r)} "
-                f"(v{r.skill_version}, "
-                f"avg guided: {r.avg_guided_score:.0f}%)"
-            )
+    for r in top:
+        print(
+            f"  {_fmt_backtick_tag(r)} "
+            f"(v{r.skill_version}, "
+            f"avg guided: {r.avg_guided_score:.0f}%)"
+        )
 
-    if not top_by_matrix:
+    if not top:
         print("No run reached the inclusion threshold. The README table stays empty.")
         update_readme(NO_FINDINGS, 0)
         RANKING_PATH.unlink(missing_ok=True)
         return
 
-    sections: list[str] = []
-    for key, top in top_by_matrix.items():
-        table = generate_table(top)
-        comparison = generate_comparison_table(top)
-        summary = generate_summary_sections(top)
-        sections.append(
-            f"### {len(key)}-Project Matrix\n\n"
-            f"{table}\n\n#### Benchmark Summary\n\n{comparison}\n\n{summary}"
-        )
-    combined = "\n\n".join(sections)
+    table = generate_table(top)
+    comparison = generate_comparison_table(top)
+    summary = generate_summary_sections(top)
+    combined = f"{table}\n\n### Benchmark Summary\n\n{comparison}\n\n{summary}"
     combined = _wrap_benchmark_text(combined)
     combined += "\n\nSee [`model-ranking.md`](model-ranking.md) for the full ranking of all benchmark runs.\n\n> Only benchmark runs which perform well enough are included\n"
-    update_readme(combined, top_count)
+    update_readme(combined, len(top))
 
     write_ranking_file(latest)
 

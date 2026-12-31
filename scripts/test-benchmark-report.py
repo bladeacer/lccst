@@ -546,8 +546,8 @@ class TelemetryFileTest(unittest.TestCase):
         self.write({
             "total_tokens": 10,
             "phases": [
-                {"subproject": "react-timer", "variant": "plain", "settled": False},
-                {"subproject": "react-timer", "variant": "skill-guided", "settled": True,
+                {"subproject": "go-login-crud", "variant": "plain", "settled": False},
+                {"subproject": "go-login-crud", "variant": "skill-guided", "settled": True,
                  "model": "opencode/x", "token_seen": True},
             ],
         })
@@ -567,7 +567,7 @@ class TelemetryFileTest(unittest.TestCase):
         self.write({
             "total_tokens": 20,
             "phases": [
-                {"subproject": "react-timer", "variant": "plain", "settled": True,
+                {"subproject": "go-login-crud", "variant": "plain", "settled": True,
                  "model": "opencode/x", "token_seen": True},
                 {"subproject": "python-http-server", "variant": "plain", "settled": True,
                  "model": "opencode/x", "token_seen": False},
@@ -595,7 +595,7 @@ class TelemetryFileTest(unittest.TestCase):
         self.write({
             "total_tokens": 9000,
             "phases": [
-                {"subproject": "react-timer", "variant": "plain", "settled": True,
+                {"subproject": "go-login-crud", "variant": "plain", "settled": True,
                  "model": "opencode/x", "token_seen": True,
                  "flag": "phase_tokens_exceed_run_total;"},
             ],
@@ -607,7 +607,7 @@ class TelemetryFileTest(unittest.TestCase):
         finally:
             scanner.WORKSPACE = original
         self.assertEqual(len(record["flagged_phases"]), 1)
-        self.assertEqual(record["flagged_phases"][0]["subproject"], "react-timer")
+        self.assertEqual(record["flagged_phases"][0]["subproject"], "go-login-crud")
 
 
 class NoteParserTest(unittest.TestCase):
@@ -654,7 +654,7 @@ class NoteParserTest(unittest.TestCase):
 
     def test_a_flagged_report_states_the_flag(self):
         states = table.read_note_states(
-            "> **Flagged phases.** The settle step flagged `react-timer/plain`."
+            "> **Flagged phases.** The settle step flagged `go-login-crud/plain`."
         )
         self.assertEqual(states["flagged"], "yes")
 
@@ -679,8 +679,8 @@ ROBUSTNESS_TABLE = """## Robustness Metrics
 |---|---|:-:|:-:|:-:|:-:|:-:|
 | **python-http-server** | Plain Strategy | 3 | 60 | 400 | `PASSED` | **31%** |
 | **python-http-server** | Skill-Guided | 4 | 197 | 1407 | `PASSED` | **100%** |
-| **react-timer** | Plain Strategy | 2 | 11 | 65 | `FAILED (code 1)` | **22%** |
-| **react-timer** | Skill-Guided | 5 | 172 | 1157 | `ERROR: timed out` | **74%** |
+| **go-login-crud** | Plain Strategy | 2 | 11 | 65 | `FAILED (code 1)` | **22%** |
+| **go-login-crud** | Skill-Guided | 5 | 172 | 1157 | `ERROR: timed out` | **74%** |
 """
 
 
@@ -693,20 +693,20 @@ class RobustnessTableTest(unittest.TestCase):
     def test_columns_are_read_by_name(self):
         projects = self.parse(ROBUSTNESS_TABLE)
         self.assertEqual(len(projects), 2)
-        python, react = projects
+        python, go = projects
         self.assertEqual(python.name, "python-http-server")
         self.assertEqual(python.fct_plain, 400)
         self.assertEqual(python.fct_guided, 1407)
         self.assertEqual(python.plain_score, 31)
         self.assertEqual(python.guided_score, 100)
-        self.assertEqual(react.fct_plain, 65)
-        self.assertEqual(react.fct_guided, 1157)
+        self.assertEqual(go.fct_plain, 65)
+        self.assertEqual(go.fct_guided, 1157)
 
     def test_the_status_is_read_from_the_status_column(self):
-        python, react = self.parse(ROBUSTNESS_TABLE)
+        python, go = self.parse(ROBUSTNESS_TABLE)
         self.assertEqual(python.guided_test_status, "passed")
-        self.assertEqual(react.plain_test_status, "failed")
-        self.assertEqual(react.guided_test_status, "error")
+        self.assertEqual(go.plain_test_status, "failed")
+        self.assertEqual(go.guided_test_status, "error")
 
     def test_a_grown_table_does_not_shift_the_reading(self):
         """The scanner added a Files column, so a fixed index read the wrong cell."""
@@ -721,11 +721,11 @@ class RobustnessTableTest(unittest.TestCase):
         ).replace("| 2 | 11 | 65 |", "| 2 | 11 | x | 65 |").replace(
             "| 5 | 172 | 1157 |", "| 5 | 172 | x | 1157 |"
         )
-        python, react = self.parse(grown)
+        python, go = self.parse(grown)
         self.assertEqual(python.fct_guided, 1407)
-        self.assertEqual(react.fct_guided, 1157)
+        self.assertEqual(go.fct_guided, 1157)
         self.assertEqual(python.guided_score, 100)
-        self.assertEqual(react.plain_test_status, "failed")
+        self.assertEqual(go.plain_test_status, "failed")
 
     def test_a_table_without_the_needed_columns_yields_nothing(self):
         broken = ROBUSTNESS_TABLE.replace("Robustness Score", "Note")
@@ -818,8 +818,18 @@ class GateTest(unittest.TestCase):
 
     def test_a_missing_subproject_is_rejected(self):
         report = make_report()
-        report.projects = report.projects[:2]
+        report.projects = report.projects[:1]
         self.assertFalse(report.is_usable)
+
+    def test_a_subproject_outside_the_matrix_is_rejected(self):
+        report = make_report()
+        report.projects.append(
+            table.ProjectResult(
+                "legacy-subproject", 100, 100, True, 1, 1, 1, 1, "passed", "passed"
+            )
+        )
+        self.assertFalse(report.is_usable)
+        self.assertIn("outside the matrix", table.reject_reason(report))
 
     def test_a_report_without_a_harness_version_is_rejected(self):
         """A run that names no harness version cannot be reproduced."""
@@ -848,13 +858,13 @@ class GateTest(unittest.TestCase):
     def test_pick_top_n_drops_an_unusable_report(self):
         unmeasured = make_report(token_state=table.NO_TOKENS)
         self.assertEqual(
-            table.pick_top_n({"opencode-opencode-x": [((3, 7, 0), unmeasured)]}), {}
+            table.pick_top_n({"opencode-opencode-x": [((3, 7, 0), unmeasured)]}), []
         )
 
         clean = make_report()
         self.assertEqual(
             table.pick_top_n({"opencode-opencode-y": [((3, 7, 0), clean)]}),
-            {table.matrix_key(clean): [clean]},
+            [clean],
         )
 
     def test_reject_reason_names_the_first_failure(self):
@@ -909,14 +919,13 @@ class GateTest(unittest.TestCase):
         report = make_report()
         report.projects[0].plain_score = 90
         report.projects[0].guided_score = 84
-        report.projects[2].plain_score = 90
-        report.projects[2].guided_score = 50
+        report.projects[1].plain_score = 90
+        report.projects[1].guided_score = 50
         warning = table.regression_warning(report)
         self.assertIsNotNone(warning)
         assert warning is not None
         self.assertIn(f"{table.PROJECTS[0]} (84/90)", warning)
-        self.assertIn(f"{table.PROJECTS[2]} (50/90)", warning)
-        self.assertNotIn(f"{table.PROJECTS[1]}", warning)
+        self.assertIn(f"{table.PROJECTS[1]} (50/90)", warning)
 
     def test_a_clean_report_has_no_regression_warning(self):
         self.assertIsNone(table.regression_warning(make_report()))
@@ -1043,52 +1052,27 @@ class GateTest(unittest.TestCase):
         self.assertEqual(table._verdict(59.9), "Avoid using")
 
 
-class MatrixSeparationTest(unittest.TestCase):
-    """Two-project and three-project runs must not share one ranking."""
+class RankingFileTest(unittest.TestCase):
+    """The ranking file holds one ordered table for the current matrix."""
 
-    def two_project_report(self, model="two"):
-        report = make_report(model_name=model)
-        report.projects = [
-            project for project in report.projects
-            if project.name in table.CURRENT_PROJECTS
-        ]
-        return report
-
-    def test_group_by_matrix_separates_the_project_sets(self):
-        three = make_report(model_name="three")
-        two = self.two_project_report()
-        groups = table.group_by_matrix([three, two])
-        self.assertEqual(len(groups), 2)
-        self.assertEqual(groups[table.matrix_key(three)], [three])
-        self.assertEqual(groups[table.matrix_key(two)], [two])
-        self.assertEqual(list(groups)[0], table.matrix_key(three))
-
-    def test_pick_top_n_returns_one_ranking_per_matrix(self):
-        three = make_report(model_name="three")
-        two = self.two_project_report()
-        picked = table.pick_top_n({
-            "a": [((3, 7, 0), three)],
-            "b": [((3, 7, 0), two)],
-        })
-        self.assertEqual(picked[table.matrix_key(three)], [three])
-        self.assertEqual(picked[table.matrix_key(two)], [two])
-
-    def test_ranking_file_has_separate_tables_per_matrix(self):
-        three = make_report(model_name="three")
-        two = self.two_project_report()
+    def test_ranking_file_has_one_bounded_table(self):
+        low = make_report(model_name="low")
+        high = make_report(model_name="high")
+        for project in low.projects:
+            project.guided_score = 80
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "model-ranking.md"
             original = table.RANKING_PATH
             table.RANKING_PATH = path
             try:
-                table.write_ranking_file([two, three])
+                table.write_ranking_file([low, high])
                 text = path.read_text()
             finally:
                 table.RANKING_PATH = original
-        self.assertIn("## 3-Project Matrix", text)
-        self.assertIn("## 2-Project Matrix", text)
+        self.assertNotIn("Project Matrix", text)
         self.assertIn("75%", text)
         self.assertNotIn("token economy penalty", text)
+        self.assertLess(text.index("high"), text.index("low"))
 
 
 class ReportTextTest(unittest.TestCase):
@@ -1138,8 +1122,8 @@ class ReportTextTest(unittest.TestCase):
         record["models"] = ["opencode/ling-free"]
         record["prompt_verified"] = True
         record["total_tokens"] = 500
-        record["phases"] = [{"subproject": "react-timer", "variant": "plain", "settled": True}]
-        record["breakdown"] = {"react-timer": {"plain": {
+        record["phases"] = [{"subproject": "go-login-crud", "variant": "plain", "settled": True}]
+        record["breakdown"] = {"go-login-crud": {"plain": {
             "prompt_tokens": 100, "completion_tokens": 50, "cache_read_tokens": 350,
         }}}
         record["measured_breakdown"] = True
@@ -1219,7 +1203,7 @@ class ReportTextTest(unittest.TestCase):
         The note text of the report and the note pattern of the gate must stay
         one pair. A pattern that lags behind the emitter leaves the gate open.
         """
-        text = self.build(scanner.empty_telemetry(), contamination={("react-timer", "skill-guided")})
+        text = self.build(scanner.empty_telemetry(), contamination={("go-login-crud", "skill-guided")})
         states = table.read_note_states(text)
         self.assertEqual(states["contaminated"], "yes")
 
@@ -1244,10 +1228,10 @@ class ReportTextTest(unittest.TestCase):
         record["models"] = ["opencode/ling-free"]
         record["prompt_verified"] = True
         record["phases"] = [
-            {"subproject": "react-timer", "variant": "plain", "settled": True,
+            {"subproject": "go-login-crud", "variant": "plain", "settled": True,
              "model": "opencode/ling-free", "flag": "phase_tokens_exceed_run_total;"}
         ]
-        record["flagged_phases"] = [{"subproject": "react-timer", "variant": "plain"}]
+        record["flagged_phases"] = [{"subproject": "go-login-crud", "variant": "plain"}]
         text = self.build(record)
         self.assertIn("**Flagged phases.**", text)
         report = table.parse_report(text, "opencode-opencode-ling-free")
@@ -1348,13 +1332,13 @@ class TestFileBoundaryTest(unittest.TestCase):
             return {
                 "test_result": {"status": "passed"},
                 "features_aggregate": {
-                    "has_typing": True, "has_security": False,
-                    "has_error_handling": False, "has_test_assertion": True,
+                    "has_typing": True, "has_security": True,
+                    "has_error_handling": True, "has_test_assertion": True,
                 },
                 "impl_lines": impl_lines,
             }
 
-        name = "react-timer"
+        name = "python-http-server"
         self.assertEqual(
             scanner.compute_robustness_score(variant(19), name),
             100,
@@ -1363,10 +1347,10 @@ class TestFileBoundaryTest(unittest.TestCase):
         # budget loses score in proportion to the excess, and the loss grows
         # with the ratio.
         self.assertEqual(
-            scanner.compute_robustness_score(variant(60), name),
+            scanner.compute_robustness_score(variant(120), name),
             100,
         )
-        penalised = scanner.compute_robustness_score(variant(120), name)
+        penalised = scanner.compute_robustness_score(variant(240), name)
         self.assertEqual(penalised, 50)
 
     def test_the_size_penalty_falls_back_to_the_total(self):
@@ -1374,12 +1358,12 @@ class TestFileBoundaryTest(unittest.TestCase):
         variant = {
             "test_result": {"status": "passed"},
             "features_aggregate": {
-                "has_typing": True, "has_security": False,
-                "has_error_handling": False, "has_test_assertion": True,
+                "has_typing": True, "has_security": True,
+                "has_error_handling": True, "has_test_assertion": True,
             },
             "total_lines": 10,
         }
-        self.assertEqual(scanner.compute_robustness_score(variant, "react-timer"), 100)
+        self.assertEqual(scanner.compute_robustness_score(variant, "go-login-crud"), 100)
 
     def test_the_size_penalty_applies_without_features(self):
         """A variant that delivers no feature cannot escape the size penalty."""
@@ -1411,14 +1395,13 @@ class TestFileBoundaryTest(unittest.TestCase):
                 "impl_lines": 0,
             }
 
-        # A passing react-timer with typing reaches 67/67, which is 100 percent.
+        # A passing go-login-crud with only typing reaches 67/100.
         self.assertEqual(
-            scanner.compute_robustness_score(variant(["has_typing"]), "react-timer"), 100
+            scanner.compute_robustness_score(variant(["has_typing"]), "go-login-crud"), 67
         )
-        # A passing react-timer without typing reaches 50/67, which is 74 percent,
-        # so truncation must not round it up to a pass.
+        # A passing go-login-crud without features reaches 50/100.
         self.assertEqual(
-            scanner.compute_robustness_score(variant([]), "react-timer"), 74
+            scanner.compute_robustness_score(variant([]), "go-login-crud"), 50
         )
         # A passing python-http-server with every feature reaches the ceiling.
         self.assertEqual(

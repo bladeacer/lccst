@@ -60,7 +60,7 @@ const RUN_TOKEN = "e2e0token";
 const PROMPT =
   `Read AGENTS.md and follow it exactly. State the run token ${RUN_TOKEN} in your ` +
   "first reply. Then call the lccst-telemetry_log_turn_telemetry tool exactly once " +
-  "with subproject react-timer and variant plain. Then reply with the single word done.";
+  "with subproject python-http-server and variant plain. Then reply with the single word done.";
 
 const RUN_TIMEOUT_MS = 300000;
 
@@ -160,10 +160,10 @@ function runCase(harness: Harness): void {
   fs.writeFileSync(path.join(workspace, "prompt-token.txt"), `${RUN_TOKEN}\n`);
   // The server refuses a phase that holds no directory and no manifest, so the
   // test seeds the variant directory before it asks the model to record it.
-  fs.mkdirSync(path.join(workspace, "react-timer", "plain"), { recursive: true });
+  fs.mkdirSync(path.join(workspace, "python-http-server", "plain"), { recursive: true });
   fs.writeFileSync(
-    path.join(workspace, "react-timer", "plain", "package.json"),
-    `${JSON.stringify({ name: "react-timer", private: true }, null, 2)}\n`
+    path.join(workspace, "python-http-server", "plain", "pyproject.toml"),
+    "[project]\nname = \"python-http-server\"\nversion = \"0.1.0\"\n"
   );
 
   const env: NodeJS.ProcessEnv = {
@@ -223,7 +223,7 @@ function runCase(harness: Harness): void {
   assert(modelTurns > 0, `${harness.name} counted model turns`);
 
   const breakdown = (settled?.breakdown ?? {}) as Record<string, Record<string, Record<string, number>>>;
-  const step = breakdown["react-timer"]?.plain;
+  const step = breakdown["python-http-server"]?.plain;
   assert(
     step !== undefined && step.prompt_tokens === prompt && step.completion_tokens === completion,
     `${harness.name} attributed the counts to the phase`

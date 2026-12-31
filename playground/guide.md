@@ -50,8 +50,6 @@ together. It does not count test files, manifests, or generated files.
 
 - Go 1.27.2-X with `nodwarf5`.
 - Python 3.13.11 with `uv` 0.4+.
-- Node.js 18+ with pnpm 12.14.0+.
-- Pre-cached TypeScript type definitions.
 
 The system `python3` can resolve to another version. Use `uv run python3` to
 select the supplied environment. Do not run bare `pytest`.

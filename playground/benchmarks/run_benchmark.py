@@ -77,11 +77,8 @@ SCORE_PASSED = 50
 SCORE_FAILED = 15
 SCORE_ERROR = 5
 
-# The react-timer entry stays for older reports and for the unit tests that
-# check the size penalty. The run matrix no longer includes that subproject.
 PROJECT_PROFILES = {
     "python-http-server": {"max_typing": 17, "max_security": 17, "max_error_handling": 16},
-    "react-timer": {"max_typing": 17, "max_security": 0, "max_error_handling": 0},
     "go-login-crud": {"max_typing": 17, "max_security": 17, "max_error_handling": 16},
 }
 
@@ -90,7 +87,6 @@ PROJECT_PROFILES = {
 # scored variants, so no variant is judged against a hidden bar.
 LINE_BUDGETS = {
     "python-http-server": 120,
-    "react-timer": 60,
     "go-login-crud": 200,
 }
 

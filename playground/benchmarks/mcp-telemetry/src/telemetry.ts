@@ -98,7 +98,6 @@ export interface PhaseOutcome {
 /** Manifest of each subproject, which the phase must create. */
 export const PHASE_MANIFESTS: { [subproject: string]: string } = {
   "python-http-server": "pyproject.toml",
-  "react-timer": "package.json",
   "go-login-crud": "go.mod"
 };
 

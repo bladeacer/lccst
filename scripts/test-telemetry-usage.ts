@@ -431,7 +431,7 @@ const usageOf = (
 });
 
 const recorded = recordPhase(emptyTelemetry(), {
-  subproject: "react-timer",
+  subproject: "python-http-server",
   variant: "plain",
   toTime: 1000,
   sessionId: null
@@ -453,7 +453,7 @@ assert(pendingPhases(second).length === 2, "both phases wait for the host");
 
 // -- An early call is not final -----------------------------------
 const early = recordPhase(second, {
-  subproject: "react-timer",
+  subproject: "python-http-server",
   variant: "plain",
   toTime: 3000,
   sessionId: null
@@ -474,7 +474,7 @@ assert(
 );
 
 const withSession = recordPhase(early.data, {
-  subproject: "react-timer",
+  subproject: "python-http-server",
   variant: "plain",
   toTime: 4000,
   sessionId: "ses_9"
@@ -483,7 +483,7 @@ assert(withSession.data.phases[0].session_id === "ses_9", "a correction takes a 
 
 const settledFirst = settlePhase(second, 0, usageOf(100, 10, 500, 4));
 const afterSettle = recordPhase(settledFirst, {
-  subproject: "react-timer",
+  subproject: "python-http-server",
   variant: "plain",
   toTime: 5000,
   sessionId: null
@@ -500,17 +500,17 @@ withTempDir((dir) => {
     "the refusal names the missing directory"
   );
 
-  const empty = path.join(dir, "react-timer", "plain");
+  const empty = path.join(dir, "python-http-server", "plain");
   fs.mkdirSync(empty, { recursive: true });
-  const noManifest = checkPhase(dir, "react-timer", "plain");
+  const noManifest = checkPhase(dir, "python-http-server", "plain");
   assert(noManifest.ready === false, "a phase without its manifest is refused");
   assert(
-    typeof noManifest.reason === "string" && noManifest.reason.includes("package.json"),
+    typeof noManifest.reason === "string" && noManifest.reason.includes("pyproject.toml"),
     "the refusal names the missing manifest"
   );
 
-  fs.writeFileSync(path.join(empty, "package.json"), "{}");
-  assert(checkPhase(dir, "react-timer", "plain").ready === true, "a phase with its manifest may record");
+  fs.writeFileSync(path.join(empty, "pyproject.toml"), "[project]\n");
+  assert(checkPhase(dir, "python-http-server", "plain").ready === true, "a phase with its manifest may record");
 
   const go = path.join(dir, "go-login-crud", "skill-guided");
   fs.mkdirSync(go, { recursive: true });
@@ -521,15 +521,15 @@ withTempDir((dir) => {
 });
 
 assert(
-  phaseOutcomeText("react-timer (plain)", "recorded", 1).includes("phase 1"),
+  phaseOutcomeText("python-http-server (plain)", "recorded", 1).includes("phase 1"),
   "a recorded phase names its number"
 );
 assert(
-  phaseOutcomeText("react-timer (plain)", "corrected", 1).includes("Corrected"),
+  phaseOutcomeText("python-http-server (plain)", "corrected", 1).includes("Corrected"),
   "a corrected phase tells the model the record is not an error"
 );
 assert(
-  phaseOutcomeText("react-timer (plain)", "settled", 1).includes("not change"),
+  phaseOutcomeText("python-http-server (plain)", "settled", 1).includes("not change"),
   "a measured phase tells the model to stop"
 );
 
@@ -543,12 +543,12 @@ assert(settled.total_cache_read_tokens === 750, "the totals add the cache read t
 assert(settled.total_tokens === 915, "the grand total adds every field");
 assert(settled.model_turns === 6, "the record counts the model turns");
 assert(
-  settled.breakdown["react-timer"].plain.prompt_tokens === 100 &&
+  settled.breakdown["python-http-server"].plain.prompt_tokens === 100 &&
     settled.breakdown["go-login-crud"]["skill-guided"].completion_tokens === 5,
   "each phase lands in its own subproject and variant"
 );
 assert(
-  settled.breakdown["react-timer"]["skill-guided"].prompt_tokens === 0,
+  settled.breakdown["python-http-server"]["skill-guided"].prompt_tokens === 0,
   "a new subproject starts with empty variants"
 );
 
@@ -593,7 +593,7 @@ assert(!statesToken({ ...withToken, text: "" }, "ab12cd34"), "no text means no v
 
 // The settle records the verdict, and a later phase keeps it.
 const tokenPhase = recordPhase(emptyTelemetry(), {
-  subproject: "react-timer",
+  subproject: "python-http-server",
   variant: "plain",
   toTime: 1000,
   sessionId: null
@@ -601,7 +601,7 @@ const tokenPhase = recordPhase(emptyTelemetry(), {
 const tokenSettled = settlePhase(tokenPhase.data, 0, usageOf(10, 1, 5, 1, "token ab12cd34"), true);
 assert(tokenSettled.phases[0].token_seen === true, "the phase records that the token was stated");
 const noTokenPhase = recordPhase(tokenSettled, {
-  subproject: "react-timer",
+  subproject: "python-http-server",
   variant: "skill-guided",
   toTime: 2000,
   sessionId: null
