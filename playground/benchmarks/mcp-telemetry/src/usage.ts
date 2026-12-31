@@ -514,8 +514,9 @@ function detectSchema(store: DatabaseSync): HostSchema | null {
   }
 
   // A host that splits the text of a turn keeps a table of parts that join on
-  // the message identifier.
-  const parts = names.has("part") ? "part" : null;
+  // the message identifier. The newest kilo2 schema names the table
+  // `session_part`; the older schemas name it `part`.
+  const parts = names.has("part") ? "part" : names.has("session_part") ? "session_part" : null;
 
   if (names.has("session_v2") && names.has("session_message")) {
     return {
