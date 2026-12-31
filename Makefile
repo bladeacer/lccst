@@ -428,6 +428,10 @@ ifneq ($(filter kilo2,$(HARNESS)),)
 endif
 endif
 
+# A run points the data directory of the harness at the clean room, so the
+# session store of the run sits under `harness-data`. The settle step runs
+# from the repository, so it must read the same data directory, or the reader
+# scans only the stores of the user and finds no session of the run.
 telemetry-settle:
 	@echo "[Harness] Settling phase token counts from the host store..."
 	@if [ -f "$(BENCH_TELEMETRY_FILE)" ]; then \
@@ -436,7 +440,7 @@ telemetry-settle:
 		FILE=$(BENCH_DIR)/runtime-telemetry.json; \
 	fi; \
 	echo "[Harness] Settling from $$FILE"; \
-	node $(TELEMETRY_MCP_DIR)/build/settle.js "$$FILE" "$(BENCH_WORKSPACE)"
+	XDG_DATA_HOME="$(BENCH_WORKSPACE)/harness-data" node $(TELEMETRY_MCP_DIR)/build/settle.js "$$FILE" "$(BENCH_WORKSPACE)"
 
 bench-report: telemetry-settle
 	@echo "[Harness] Parsing compiled outputs and runtime telemetry logs..."
