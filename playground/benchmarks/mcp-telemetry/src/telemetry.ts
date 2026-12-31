@@ -144,15 +144,33 @@ export function resolveTelemetryFile(): string {
  * Locate the workspace of the run.
  *
  * A harness does not start a server in the directory of the run, so the working
- * directory of the server is not the workspace. The variable that names the
- * telemetry file sits in the workspace, so its directory is the workspace. The
+ * directory of the server is not the workspace. The server knows two paths that
+ * sit inside the workspace: the working directory that the harness config sets,
+ * and the telemetry file that the variable names. The telemetry file may sit in
+ * a subdirectory of the workspace, such as `artifacts/<token>/`, so the
+ * directory of the file alone is not the workspace. The function therefore
+ * takes the common ancestor of both paths, which is the workspace root. The
  * function falls back to the working directory, which is the workspace for a
  * server that a harness starts in place.
  */
 export function resolveWorkspace(): string {
   const configured = process.env[TELEMETRY_VARIABLE];
   if (configured) {
-    return path.dirname(path.resolve(configured));
+    const fileDir = path.dirname(path.resolve(configured));
+    const cwd = path.resolve(process.cwd());
+    const relative = path.relative(fileDir, cwd);
+    if (relative && !relative.startsWith("..") && !path.isAbsolute(relative)) {
+      // The working directory sits inside the directory of the telemetry
+      // file, so the telemetry directory is the closer ancestor.
+      return fileDir;
+    }
+    const relativeCwd = path.relative(cwd, fileDir);
+    if (relativeCwd && !relativeCwd.startsWith("..") && !path.isAbsolute(relativeCwd)) {
+      // The telemetry file sits inside the working directory, so the common
+      // ancestor is the working directory itself.
+      return cwd;
+    }
+    return fileDir;
   }
   return process.cwd();
 }
