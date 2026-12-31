@@ -436,6 +436,8 @@ variant and not the other.
 
 <!-- BENCHMARK_RESULTS_START -->
 
+### 3-Project Matrix
+
 #### opencode/opencode/glm-5.3-flash-free: skill version v4.8.0
 
 | Provider | Harness | Harness Version | Model | Skill Layer | Context Tools (MCP) | Subproject | Plain Score | Skill-Guided | Test Status | FCT (Plain) | FCT (Guided) | ART (Plain) | ART (Guided) |
@@ -485,7 +487,7 @@ variant and not the other.
 > compared to plain implementation across the workspace suite.
 
 
-### Benchmark Summary
+#### Benchmark Summary
 
 | Metric | `opencode-opencode-glm-5.3-flash-free` | `opencode-opencode-deepseek-v4.1-flash-free` | `opencode-opencode-hy4-flash-free` |
 | --- | --- | --- | --- |
@@ -529,6 +531,61 @@ guided ART.
 | 1 | `opencode-opencode-glm-5.3-flash-free` | 83/100 | 94/100 | +9% | -36% | Best overall |
 | 2 | `opencode-opencode-deepseek-v4.1-flash-free` | 75/100 | 93/100 | +10% | -5% | Strong contender |
 | 3 | `opencode-opencode-hy4-flash-free` | 86/100 | 94/100 | +9% | +27% | Strong contender |
+
+### 2-Project Matrix
+
+#### my-endpoint/kilo2/glm-5.3-flash: skill version v4.11.0
+
+| Provider | Harness | Harness Version | Model | Skill Layer | Context Tools (MCP) | Subproject | Plain Score | Skill-Guided | Test Status | FCT (Plain) | FCT (Guided) | ART (Plain) | ART (Guided) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `my-endpoint` | **kilo2** | `v0.0.0-v2-393` | `glm-5.3-flash` | `v4.11.0` | `lccst-telemetry` | **python-http-server** | 66/100 | **83/100** | PASSED | 1,268 | 1,125 | 90,930 | 408,329 |
+| `my-endpoint` | **kilo2** | `v0.0.0-v2-393` | `glm-5.3-flash` | `v4.11.0` | `lccst-telemetry` | **go-login-crud** | 89/100 | **100/100** | PASSED | 2,435 | 2,490 | 260,290 | 1,142,997 |
+| **Summary** | | | | | **Workspace Totals / Avg** | **78/100** | **92/100** | **2/2 Passed** | **3,703** | **3,615** | **351,220** | **1,551,326** |
+
+> **Highest ART subproject:** `go-login-crud` consumed the most guided runtime
+> tokens.
+> **Highest FCT subproject:** `go-login-crud` consumed the most guided FCT
+> tokens.
+> Skill-guided implementation used **-2%** more FCT and **+342%** more ART
+> compared to plain implementation across the workspace suite.
+
+
+#### Benchmark Summary
+
+| Metric | `my-endpoint-kilo2-glm-5.3-flash` |
+| --- | --- |
+| Harness | kilo2 |
+| Harness version | v0.0.0-v2-393 |
+| Plain score | 78/100 |
+| Guided score | 92/100 |
+| Plain FCT | 3,703 |
+| Guided FCT | 3,615 |
+| FCT overhead | -2% |
+| Plain ART | 351,220 |
+| Guided ART | 1,551,326 |
+| ART overhead | +342% |
+| Tests passed | 2/2 |
+
+#### Token Efficiency
+
+* **`my-endpoint-kilo2-glm-5.3-flash`** was the most token-efficient overall
+  (-2% FCT, +342% ART overhead) but scored 92/100 (weakest: python-http-server
+  at 83/100).
+
+Across all runners, `go-login-crud` remained the most resource-intensive
+subproject.
+
+#### Least Token Usage
+
+`my-endpoint-kilo2-glm-5.3-flash` consumed the fewest tokens overall
+(1,909,864): 3,703 plain FCT, 3,615 guided FCT, 351,220 plain ART, and 1,551,326
+guided ART.
+
+#### Overall Top Models
+
+| Rank | Agent-Model | Plain Score | Guided Score | FCT Overhead | ART Overhead | Verdict |
+| ---: | :--- | :---: | :---: | :---: | :---: | :--- |
+| 1 | `my-endpoint-kilo2-glm-5.3-flash` | 78/100 | 92/100 | -2% | +342% | Best overall |
 
 See [`model-ranking.md`](model-ranking.md) for the full ranking of all benchmark runs.
 

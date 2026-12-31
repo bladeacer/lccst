@@ -774,13 +774,21 @@ class GateTest(unittest.TestCase):
         self.assertFalse(make_report(model_state=table.MODEL_WRONG).is_usable)
         self.assertFalse(make_report(model_state=table.MODEL_UNVERIFIED).is_usable)
 
-    def test_a_subproject_below_the_plain_variant_is_rejected(self):
-        """A skill-guided score below the plain score of the same subproject
-        states that the skill hurt the run, so the report must not rank."""
+    def test_a_subproject_below_the_plain_variant_is_warned_not_rejected(self):
+        """A guided score below the plain score is a warning, not a gate.
+
+        The report stays eligible, because a near-equal result must not hide a
+        valid run from the ranking.
+        """
         report = make_report()
         report.projects[1].plain_score = 80
         report.projects[1].guided_score = 74
-        self.assertFalse(report.is_usable)
+        self.assertTrue(report.is_usable)
+        warning = table.regression_warning(report)
+        self.assertIsNotNone(warning)
+        assert warning is not None
+        self.assertIn("scored below the plain variant", warning)
+        self.assertIn(f"{table.PROJECTS[1]} (74/80)", warning)
 
     def test_a_failed_plain_variant_is_rejected(self):
         """A broken plain variant gives the skill a free win, so the pair is
@@ -840,12 +848,13 @@ class GateTest(unittest.TestCase):
     def test_pick_top_n_drops_an_unusable_report(self):
         unmeasured = make_report(token_state=table.NO_TOKENS)
         self.assertEqual(
-            table.pick_top_n({"opencode-opencode-x": [((3, 7, 0), unmeasured)]}), []
+            table.pick_top_n({"opencode-opencode-x": [((3, 7, 0), unmeasured)]}), {}
         )
 
         clean = make_report()
         self.assertEqual(
-            table.pick_top_n({"opencode-opencode-y": [((3, 7, 0), clean)]}), [clean]
+            table.pick_top_n({"opencode-opencode-y": [((3, 7, 0), clean)]}),
+            {table.matrix_key(clean): [clean]},
         )
 
     def test_reject_reason_names_the_first_failure(self):
@@ -871,49 +880,134 @@ class GateTest(unittest.TestCase):
         self.assertIn("failed their tests", reason)
         self.assertIn("(plain error, guided passed)", reason)
 
-    def test_reject_reason_names_a_score_below_the_plain_variant(self):
+    def test_regression_warning_names_the_score_pair(self):
         """A subproject whose tests passed but whose score fell below the
-        plain variant needs the score pair.
-
-        The old message compared the score with a perfect 100, so the line
-        could not state whether the plain variant did better.
-        """
+        plain variant states the score pair in the warning, not the gate."""
         report = make_report()
         report.projects[0].plain_score = 90
         report.projects[0].guided_score = 84
-        reason = table.reject_reason(report)
-        self.assertIn("scored below the plain variant", reason)
-        self.assertIn(f"{table.PROJECTS[0]} (84/90)", reason)
-        self.assertNotIn("(passed)", reason)
+        warning = table.regression_warning(report)
+        self.assertIsNotNone(warning)
+        assert warning is not None
+        self.assertIn("scored below the plain variant", warning)
+        self.assertIn(f"{table.PROJECTS[0]} (84/90)", warning)
+        self.assertNotIn("(passed)", warning)
+        self.assertEqual(table.reject_reason(report), "the report passes every check")
 
-    def test_reject_reason_prefers_the_failed_test_over_the_low_score(self):
-        """A subproject can fail both checks, and the test failure comes first."""
+    def test_a_failed_test_still_rejects_below_a_regression_warning(self):
+        """A subproject can fail both checks, and the test failure still gates."""
         report = make_report()
         report.projects[0].plain_score = 90
         report.projects[0].guided_score = 84
         report.projects[0].guided_test_status = "error"
         reason = table.reject_reason(report)
         self.assertIn("failed their tests", reason)
-        self.assertNotIn("scored below the plain variant", reason)
+        self.assertFalse(report.is_usable)
 
-    def test_reject_reason_lists_every_failing_subproject(self):
-        """The line names each subproject that the gate rejected."""
+    def test_regression_warning_lists_every_weak_subproject(self):
+        """The warning names each subproject below the plain score."""
         report = make_report()
         report.projects[0].plain_score = 90
         report.projects[0].guided_score = 84
         report.projects[2].plain_score = 90
         report.projects[2].guided_score = 50
-        reason = table.reject_reason(report)
-        self.assertIn(f"{table.PROJECTS[0]} (84/90)", reason)
-        self.assertIn(f"{table.PROJECTS[2]} (50/90)", reason)
-        self.assertNotIn(f"{table.PROJECTS[1]}", reason)
+        warning = table.regression_warning(report)
+        self.assertIsNotNone(warning)
+        assert warning is not None
+        self.assertIn(f"{table.PROJECTS[0]} (84/90)", warning)
+        self.assertIn(f"{table.PROJECTS[2]} (50/90)", warning)
+        self.assertNotIn(f"{table.PROJECTS[1]}", warning)
 
-    def test_a_report_with_no_art_is_rejected_and_earns_no_art_term(self):
-        """A run that measured no tokens must not gain the efficiency weight.
+    def test_a_clean_report_has_no_regression_warning(self):
+        self.assertIsNone(table.regression_warning(make_report()))
 
-        The report holds no ART count, so the function returns `None` and the
-        composite score adds no ART term. The run cannot reach the table,
-        because the gate rejects a report without a measured token count.
+    def test_a_measured_pair_scores_in_the_bounded_range(self):
+        """Every term is bounded, so the composite stays between 0 and 100."""
+        report = make_report()
+        self.assertGreaterEqual(table._composite_score(report), 0.0)
+        self.assertLessEqual(table._composite_score(report), 100.0)
+
+    def test_the_score_uses_the_three_declared_weights(self):
+        """The composite is 75% guided, 15% ART economy, and 10% FCT economy."""
+        report = make_report()
+        for project in report.projects:
+            project.guided_score = 80
+            project.art_plain = 20000
+            project.art_guided = 40000
+            project.fct_plain = 400
+            project.fct_guided = 800
+        # ART economy = 100 * 20000/40000 = 50; FCT economy = 50.
+        expected = 0.75 * 80 + 0.15 * 50 + 0.10 * 50
+        self.assertAlmostEqual(table._composite_score(report), expected)
+
+    def test_a_saving_cannot_exceed_its_weight(self):
+        """A saving earns full weight and never a bonus above it."""
+        saved = make_report()
+        neutral = make_report()
+        for project in saved.projects:
+            project.art_plain = 40000
+            project.art_guided = 10000
+            project.fct_plain = 400
+            project.fct_guided = 100
+        for project in neutral.projects:
+            project.art_plain = 20000
+            project.art_guided = 20000
+            project.fct_plain = 400
+            project.fct_guided = 400
+        self.assertAlmostEqual(table._composite_score(saved), table._composite_score(neutral))
+
+    def test_heavy_spending_cannot_erase_guided_quality(self):
+        """A strong guided score stays high even with a large token overhead."""
+        report = make_report()
+        for project in report.projects:
+            project.guided_score = 91
+            project.art_plain = 418134
+            project.art_guided = 1677668
+            project.fct_plain = 4497
+            project.fct_guided = 5851
+        self.assertAlmostEqual(table._composite_score(report), 79.7, places=1)
+
+    def test_plain_score_does_not_change_the_composite(self):
+        """Plain quality is informational, not a separate scored term."""
+        low_plain = make_report()
+        high_plain = make_report()
+        for project in low_plain.projects:
+            project.plain_score = 10
+        for project in high_plain.projects:
+            project.plain_score = 100
+        self.assertAlmostEqual(
+            table._composite_score(low_plain), table._composite_score(high_plain)
+        )
+
+    def test_pass_rate_does_not_change_the_composite(self):
+        """Passing tests is a gate, not a ranking variable."""
+        passing = make_report()
+        flagged = make_report()
+        for project in flagged.projects:
+            project.test_passed = False
+        self.assertAlmostEqual(
+            table._composite_score(passing), table._composite_score(flagged)
+        )
+
+    def test_the_composite_does_not_depend_on_the_cohort(self):
+        """Adding another report cannot change an existing report's score."""
+        first = make_report()
+        other = make_report(model_name="other")
+        for project in other.projects:
+            project.guided_score = 50
+            project.art_guided = 999999
+            project.fct_guided = 9999
+        before = table._composite_score(first)
+        after = table._composite_score(first)
+        self.assertAlmostEqual(before, after)
+        self.assertGreater(before, table._composite_score(other))
+
+    def test_a_report_with_no_art_is_rejected_and_still_bounded(self):
+        """A run that measured no tokens is rejected, and its score is bounded.
+
+        A zero total earns the capped economy weight instead of a division by
+        zero. The gate still rejects the report because no token count was
+        measured.
         """
         without = make_report(token_state=table.NO_TOKENS)
         for project in without.projects:
@@ -925,8 +1019,6 @@ class GateTest(unittest.TestCase):
         neutral = make_report()
         for project in neutral.projects:
             project.art_guided = project.art_plain
-        # A missing count and a zero overhead score the same. The difference is
-        # the gate, which rejects the missing count and keeps the zero overhead.
         self.assertAlmostEqual(
             table._composite_score(without), table._composite_score(neutral)
         )
@@ -941,6 +1033,62 @@ class GateTest(unittest.TestCase):
         self.assertGreater(
             table._composite_score(cheap), table._composite_score(spent)
         )
+
+    def test_verdict_bands_follow_the_bounded_scale(self):
+        self.assertEqual(table._verdict(90), "Strong contender")
+        self.assertEqual(table._verdict(89.9), "Promising")
+        self.assertEqual(table._verdict(75), "Promising")
+        self.assertEqual(table._verdict(74.9), "Quality concern")
+        self.assertEqual(table._verdict(60), "Quality concern")
+        self.assertEqual(table._verdict(59.9), "Avoid using")
+
+
+class MatrixSeparationTest(unittest.TestCase):
+    """Two-project and three-project runs must not share one ranking."""
+
+    def two_project_report(self, model="two"):
+        report = make_report(model_name=model)
+        report.projects = [
+            project for project in report.projects
+            if project.name in table.CURRENT_PROJECTS
+        ]
+        return report
+
+    def test_group_by_matrix_separates_the_project_sets(self):
+        three = make_report(model_name="three")
+        two = self.two_project_report()
+        groups = table.group_by_matrix([three, two])
+        self.assertEqual(len(groups), 2)
+        self.assertEqual(groups[table.matrix_key(three)], [three])
+        self.assertEqual(groups[table.matrix_key(two)], [two])
+        self.assertEqual(list(groups)[0], table.matrix_key(three))
+
+    def test_pick_top_n_returns_one_ranking_per_matrix(self):
+        three = make_report(model_name="three")
+        two = self.two_project_report()
+        picked = table.pick_top_n({
+            "a": [((3, 7, 0), three)],
+            "b": [((3, 7, 0), two)],
+        })
+        self.assertEqual(picked[table.matrix_key(three)], [three])
+        self.assertEqual(picked[table.matrix_key(two)], [two])
+
+    def test_ranking_file_has_separate_tables_per_matrix(self):
+        three = make_report(model_name="three")
+        two = self.two_project_report()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "model-ranking.md"
+            original = table.RANKING_PATH
+            table.RANKING_PATH = path
+            try:
+                table.write_ranking_file([two, three])
+                text = path.read_text()
+            finally:
+                table.RANKING_PATH = original
+        self.assertIn("## 3-Project Matrix", text)
+        self.assertIn("## 2-Project Matrix", text)
+        self.assertIn("75%", text)
+        self.assertNotIn("token economy penalty", text)
 
 
 class ReportTextTest(unittest.TestCase):

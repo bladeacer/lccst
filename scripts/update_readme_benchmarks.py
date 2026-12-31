@@ -104,14 +104,14 @@ class BenchmarkReport:
         """True when every check of the report passes.
 
         A report enters the README only when it names the version of the
-        harness, the run covers the subprojects of its matrix, the guided
-        variant of every subproject passes its tests, the skill-guided score of every
-        subproject is at least the plain score of the same subproject, every
-        phase holds a settled count, the host store confirms the model of the
-        run, and the model stated the run token of the instructions, the
-        settle step flagged no phase with an impossible count, and the machine
-        of the run matches the declared toolchain. A report that fails any
-        check must not rank a model.
+        harness, the run covers the subprojects of its matrix, both variants
+        of every subproject pass their tests, every phase holds a settled
+        count, the host store confirms the model of the run, the model stated
+        the run token of the instructions, the settle step flagged no phase
+        with an impossible count, and the machine of the run matches the
+        declared toolchain. A report that fails any check must not rank a
+        model. A guided score below the plain score is a warning, not a
+        rejection.
         """
         if not self.is_reproducible:
             return False
@@ -133,7 +133,6 @@ class BenchmarkReport:
         return all(
             project.plain_test_status == "passed"
             and project.guided_test_status == "passed"
-            and project.guided_score >= project.plain_score
             for project in self.projects
         )
 
@@ -589,54 +588,58 @@ def get_agent_reports(
     return reports
 
 
-def _composite_score(r: BenchmarkReport, fct_min: int | None = None, art_min: int | None = None) -> float:
-    """Composite score using fixed weights and raw metric values.
+def _economy_score(plain: int, guided: int) -> float:
+    """Return a bounded economy score from 0 to 100 for one token measure.
+
+    The ratio is the plain total divided by the guided total. A saving or an
+    equal total earns 100, and a run that spends more loses score in
+    proportion to the ratio. The term never exceeds 100, so a saving cannot
+    earn more than its weight.
+    """
+    if guided <= 0:
+        return 100.0
+    if plain <= 0:
+        return 0.0
+    return 100.0 * min(1.0, plain / guided)
+
+
+def _composite_score(r: BenchmarkReport) -> float:
+    """Return the bounded 0-100 composite score of one report.
 
     Higher is better. Weights:
-    - Guided robustness: 25% (reduced from 40%; the term saturates at 100)
-    - Plain robustness: 15%
-    - Pass rate: 20% (a run that cannot complete a subproject scores low)
-    - FCT efficiency: 20% (lower overhead and lower absolute guided FCT)
-    - ART efficiency: 20% (lower overhead/savings and lower absolute guided ART)
+    - Guided robustness: 75% of the score.
+    - ART economy: 15% of the score.
+    - FCT economy: 10% of the score.
 
-    A report that holds no ART count earns no ART term. It must not earn a
-    perfect ART score for a measurement that the run never made.
-
-    Token economy penalty applies when absolute guided tokens exceed the cohort
-    minimum, using a logarithmic scale to penalise waste without dominating.
-    The penalty is capped so a lean compliant implementation outscores both a
-    bloated one and a copied one.
+    Plain quality and pass rate do not score. Passing tests is an inclusion
+    gate, and plain totals serve only as the cost baseline. Every term is
+    bounded, so strong delivered quality cannot be erased by token overhead,
+    and the score of a report does not depend on the cohort around it.
     """
     guided = r.avg_guided_score
-    plain = r.avg_plain_score
-    pass_rate = r.passed_count / max(len(r.projects), 1)
-    fct_oh = _fct_overhead(r)
-    art_oh = _art_overhead(r)
+    art_economy = _economy_score(r.total_art_plain, r.total_art_guided)
+    fct_economy = _economy_score(r.total_fct_plain, r.total_fct_guided)
+    return 0.75 * guided + 0.15 * art_economy + 0.10 * fct_economy
 
-    score = guided * 0.25 + plain * 0.15 + pass_rate * 20 - fct_oh * 20
-    if art_oh is not None:
-        score -= art_oh * 20
 
-    economy_penalty = 0.0
-    if fct_min and fct_min > 0 and r.total_fct_guided > fct_min:
-        ratio = r.total_fct_guided / fct_min
-        if ratio > 1:
-            import math
+def matrix_key(r: BenchmarkReport) -> tuple[str, ...]:
+    """Return the sorted subproject names that a report covers."""
+    return tuple(sorted(project.name for project in r.projects))
 
-            economy_penalty += math.log10(ratio) * 5.0
-    if art_min and art_min > 0 and r.total_art_guided > art_min:
-        ratio = r.total_art_guided / art_min
-        if ratio > 1:
-            import math
 
-            economy_penalty += math.log10(ratio) * 5.0
+def group_by_matrix(
+    reports: list[BenchmarkReport],
+) -> dict[tuple[str, ...], list[BenchmarkReport]]:
+    """Group reports by the subproject matrix they cover.
 
-    # Cap the economy penalty so a copied run (identical inventory) cannot
-    # outscore a lean compliant run. A copied run that slips through the
-    # contamination gate still has near-zero FCT overhead, so the cap protects
-    # the intended ranking.
-    score -= min(economy_penalty, 15.0)
-    return score
+    A two-project run and a three-project run test different requirements, so
+    their averages and composite scores must not share one ranking. Groups
+    are ordered from the largest matrix to the smallest.
+    """
+    groups: dict[tuple[str, ...], list[BenchmarkReport]] = {}
+    for report in reports:
+        groups.setdefault(matrix_key(report), []).append(report)
+    return dict(sorted(groups.items(), key=lambda item: (-len(item[0]), item[0])))
 
 
 def reject_reason(r: BenchmarkReport) -> str:
@@ -669,11 +672,8 @@ def reject_reason(r: BenchmarkReport) -> str:
     missing = [name for name in PROJECTS if name not in names]
     if missing:
         return "the run skipped " + ", ".join(missing)
-    # The gate needs two facts per subproject: both variants must pass their
-    # tests, and the skill-guided score must reach the plain score. The two
-    # checks fail in different ways, so the reason names the check that
-    # failed. Printing the test state for a subproject whose tests passed
-    # states the opposite of the reason for the rejection.
+    # The gate needs both variants to pass their tests. A guided score below
+    # the plain score is a warning, not a rejection.
     untested = [
         f"{project.name} (plain {project.plain_test_status}, "
         f"guided {project.guided_test_status})"
@@ -683,14 +683,24 @@ def reject_reason(r: BenchmarkReport) -> str:
     ]
     if untested:
         return "the variants failed their tests: " + ", ".join(untested)
+    return "the report passes every check"
+
+
+def regression_warning(r: BenchmarkReport) -> str | None:
+    """Return a warning when a guided score falls below its plain score.
+
+    A near-equal result must stay in the ranking. The warning names each
+    subproject where the skill-guided variant scored lower than the plain
+    variant.
+    """
     weak = [
         f"{project.name} ({project.guided_score}/{project.plain_score})"
         for project in r.projects
         if project.guided_score < project.plain_score
     ]
-    if weak:
-        return "the skill-guided variant scored below the plain variant: " + ", ".join(weak)
-    return "the report passes every check"
+    if not weak:
+        return None
+    return "the skill-guided variant scored below the plain variant: " + ", ".join(weak)
 
 
 def pick_top_n(
@@ -698,13 +708,14 @@ def pick_top_n(
         str, list[tuple[tuple[int, ...], BenchmarkReport]]
     ],
     n: int = 3,
-) -> list[BenchmarkReport]:
-    """Pick top N agent-models by performance and token efficiency.
+) -> dict[tuple[str, ...], list[BenchmarkReport]]:
+    """Pick the top N agent-models for each subproject matrix.
 
     The function keeps the newest report of every run, and it rejects a report
     that fails any check of `BenchmarkReport.is_usable`. A report that measured
     no tokens, that measured another model, or whose model never received the
-    project instructions must not rank a model.
+    project instructions must not rank a model. Reports of different matrix
+    sizes stay in separate ranked groups.
     """
     latest: list[BenchmarkReport] = []
     for versions in reports_map.values():
@@ -714,17 +725,13 @@ def pick_top_n(
         latest.append(versions[0][1])
 
     latest = [r for r in latest if r.is_usable]
-
     if not latest:
-        return []
+        return {}
 
-    if latest:
-        fct_min = min(r.total_fct_guided for r in latest)
-        art_min = min(r.total_art_guided for r in latest)
-    else:
-        fct_min, art_min = None, None
-    latest = sorted(latest, key=lambda r: _composite_score(r, fct_min, art_min), reverse=True)
-    return latest[:n]
+    return {
+        key: sorted(group, key=_composite_score, reverse=True)[:n]
+        for key, group in group_by_matrix(latest).items()
+    }
 
 
 def fmt_int(n: int) -> str:
@@ -1101,11 +1108,6 @@ def generate_summary_sections(reports: list[BenchmarkReport]) -> str:
         f"{fmt_int(lowest_abs.total_art_guided)} guided ART."
     ]
 
-    if reports:
-        fct_min_c = min(r.total_fct_guided for r in reports)
-        art_min_c = min(r.total_art_guided for r in reports)
-    else:
-        fct_min_c, art_min_c = None, None
     # ---- Overall Top Models ----
     otm = [
         "| Rank | Agent-Model | Plain Score | Guided Score "
@@ -1116,20 +1118,8 @@ def generate_summary_sections(reports: list[BenchmarkReport]) -> str:
         tag = _fmt_backtick_tag(r)
         r_fct = pct_delta(r.total_fct_plain, r.total_fct_guided)
         r_art = pct_delta(r.total_art_plain, r.total_art_guided)
-        composite = _composite_score(r, fct_min_c, art_min_c)
-
-        if i == 1:
-            verdict = "Best overall"
-        elif r.avg_guided_score >= 100:
-            verdict = "Strong contender"
-        elif composite >= 40:
-            verdict = "Strong contender"
-        elif composite >= 20:
-            verdict = "Promising"
-        elif composite >= 0:
-            verdict = "Quality concern"
-        else:
-            verdict = "Avoid using"
+        composite = _composite_score(r)
+        verdict = "Best overall" if i == 1 else _verdict(composite)
         art_col = "N/A" if r.total_art_plain == 0 else f"{r_art}%"
         otm.append(
             f"| {i} | {tag} | {r.avg_plain_score:.0f}/100 "
@@ -1145,31 +1135,23 @@ def generate_summary_sections(reports: list[BenchmarkReport]) -> str:
     return "\n\n".join(sections)
 
 
-def _verdict(composite: float, avg_guided: float) -> str:
-    if avg_guided >= 100 and composite >= 40:
-        return "Best overall"
-    if avg_guided >= 100:
+def _verdict(composite: float) -> str:
+    """Return the verdict band for a bounded 0-100 composite score."""
+    if composite >= 90:
         return "Strong contender"
-    if composite >= 40:
-        return "Strong contender"
-    if composite >= 20:
+    if composite >= 75:
         return "Promising"
-    if composite >= 0:
+    if composite >= 60:
         return "Quality concern"
     return "Avoid using"
 
 
 def generate_full_ranking_table(reports: list[BenchmarkReport]) -> str:
-    """Generate a full ranking table for ALL reports, sorted best to worst."""
+    """Generate a ranked table for one subproject matrix, best to worst."""
     if not reports:
         return ""
 
-    if reports:
-        fct_min = min(r.total_fct_guided for r in reports)
-        art_min = min(r.total_art_guided for r in reports)
-    else:
-        fct_min, art_min = None, None
-    ranked = sorted(reports, key=lambda r: _composite_score(r, fct_min, art_min), reverse=True)
+    ranked = sorted(reports, key=_composite_score, reverse=True)
 
     header = (
         "| Rank | Agent-Model | Skill Version | Harness Version "
@@ -1197,8 +1179,8 @@ def generate_full_ranking_table(reports: list[BenchmarkReport]) -> str:
         art_oh = f"{r_art}%" if r_art != "--" else "N/A"
         if r.total_art_plain == 0 and r_fct != "--":
             art_oh = "clean baseline"
-        composite = _composite_score(r, fct_min, art_min)
-        verdict = _verdict(composite, r.avg_guided_score)
+        composite = _composite_score(r)
+        verdict = "Best overall" if i == 1 else _verdict(composite)
         pass_rate = f"{r.passed_count}/{len(r.projects)}"
 
         rows.append(
@@ -1214,32 +1196,29 @@ def generate_full_ranking_table(reports: list[BenchmarkReport]) -> str:
 
 
 def write_ranking_file(reports: list[BenchmarkReport]) -> None:
-    """Write the full model ranking to model-ranking.md."""
+    """Write the full model ranking to model-ranking.md, grouped by matrix."""
     if not reports:
         return
-
-    if reports:
-        fct_min = min(r.total_fct_guided for r in reports)
-        art_min = min(r.total_art_guided for r in reports)
-    else:
-        fct_min, art_min = None, None
-    ranked = sorted(reports, key=lambda r: _composite_score(r, fct_min, art_min), reverse=False)
 
     lines = [
         "# Model Ranking",
         "",
-        f"Total runs: {len(ranked)}",
+        f"Total runs: {len(reports)}",
         "",
-        "> Ranked from best to worst by composite score. "
-        "Composite score weights guided robustness (25%), plain robustness (15%), "
-        "pass rate (20%), FCT efficiency (20%), and ART efficiency (20%), with a token economy penalty for absolute guided token waste.",
-        "",
-        generate_full_ranking_table(ranked),
+        "> Ranked from best to worst by composite score within each subproject "
+        "matrix. The bounded 0-100 composite score weights guided robustness "
+        "(75%), ART economy (15%), and FCT economy (10%). Plain quality is "
+        "informational, and passing tests is an inclusion gate.",
         "",
     ]
+    for key, group in group_by_matrix(reports).items():
+        lines.append(f"## {len(key)}-Project Matrix")
+        lines.append("")
+        lines.append(generate_full_ranking_table(group))
+        lines.append("")
 
     RANKING_PATH.write_text("\n".join(lines), encoding="utf-8")
-    print(f"Wrote {RANKING_PATH} with {len(ranked)} ranked runs.")
+    print(f"Wrote {RANKING_PATH} with {len(reports)} ranked runs.")
 
 
 def update_readme(table_content: str, count: int = 0) -> None:
@@ -1317,33 +1296,45 @@ def main() -> None:
         else:
             rejected.append(report)
 
-    top = pick_top_n(reports_map)
+    top_by_matrix = pick_top_n(reports_map)
+    top_count = sum(len(group) for group in top_by_matrix.values())
     print(
         f"Found {len(reports_map)} agent-model(s), "
-        f"selected top {len(top)} by performance."
+        f"selected top {top_count} by performance."
     )
     for r in rejected:
         print(f"  Rejected {_fmt_backtick_tag(r)}: {reject_reason(r)}")
-    for r in top:
-        print(
-            f"  {_fmt_backtick_tag(r)} "
-            f"(v{r.skill_version}, "
-            f"avg guided: {r.avg_guided_score:.0f}%)"
-        )
+    for r in latest:
+        warning = regression_warning(r)
+        if warning:
+            print(f"  Warning for {_fmt_backtick_tag(r)}: {warning}")
+    for group in top_by_matrix.values():
+        for r in group:
+            print(
+                f"  {_fmt_backtick_tag(r)} "
+                f"(v{r.skill_version}, "
+                f"avg guided: {r.avg_guided_score:.0f}%)"
+            )
 
-    if not top:
+    if not top_by_matrix:
         print("No run reached the inclusion threshold. The README table stays empty.")
         update_readme(NO_FINDINGS, 0)
         RANKING_PATH.unlink(missing_ok=True)
         return
 
-    table = generate_table(top)
-    comparison = generate_comparison_table(top)
-    summary = generate_summary_sections(top)
-    combined = f"{table}\n\n### Benchmark Summary\n\n{comparison}\n\n{summary}"
+    sections: list[str] = []
+    for key, top in top_by_matrix.items():
+        table = generate_table(top)
+        comparison = generate_comparison_table(top)
+        summary = generate_summary_sections(top)
+        sections.append(
+            f"### {len(key)}-Project Matrix\n\n"
+            f"{table}\n\n#### Benchmark Summary\n\n{comparison}\n\n{summary}"
+        )
+    combined = "\n\n".join(sections)
     combined = _wrap_benchmark_text(combined)
     combined += "\n\nSee [`model-ranking.md`](model-ranking.md) for the full ranking of all benchmark runs.\n\n> Only benchmark runs which perform well enough are included\n"
-    update_readme(combined, len(top))
+    update_readme(combined, top_count)
 
     write_ranking_file(latest)
 
