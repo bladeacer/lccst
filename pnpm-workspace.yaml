@@ -1,6 +1,12 @@
 packages:
-  - "playground/*/*/skill-guided"
-  - "playground/*/*/skill-guided/*"
+  - "playground/*/*/plain"
+  - "playground/*/*/plain/*"
+  - "playground/*/*/jh"
+  - "playground/*/*/jh/*"
+  - "playground/*/*/lccst"
+  - "playground/*/*/lccst/*"
+  - "playground/*/*/jh-lccst"
+  - "playground/*/*/jh-lccst/*"
   - "playground/benchmarks"
 
 onlyBuiltDependencies:

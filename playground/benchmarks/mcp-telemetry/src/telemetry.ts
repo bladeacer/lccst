@@ -15,12 +15,18 @@ export interface StepMetrics {
   cache_read_tokens: number;
 }
 
+/** Variant names of the benchmark, in the order of the assignment. */
+export const BENCH_VARIANTS = ["plain", "jh", "lccst", "jh-lccst"] as const;
+
+/** One benchmark variant name. */
+export type BenchVariant = (typeof BENCH_VARIANTS)[number];
+
 /** One recorded phase of a benchmark run. */
 export interface PhaseRecord {
   /** Subproject of the phase. */
   subproject: string;
   /** Variant of the phase. */
-  variant: "plain" | "skill-guided";
+  variant: BenchVariant;
   /** Start of the phase, in milliseconds of the host clock. */
   from_time: number;
   /** End of the phase, which is the moment the phase called the tool. */
@@ -57,8 +63,7 @@ export interface TelemetryData {
   passed_phases: number;
   breakdown: {
     [subproject: string]: {
-      plain: StepMetrics;
-      "skill-guided": StepMetrics;
+      [variant: string]: StepMetrics;
     };
   };
 }
@@ -68,7 +73,7 @@ export interface PhaseBoundary {
   /** Subproject of the phase. */
   subproject: string;
   /** Variant of the phase. */
-  variant: "plain" | "skill-guided";
+  variant: BenchVariant;
   /** End of the phase, in milliseconds of the host clock. */
   toTime: number;
   /** Session of the phase, when the host named it. */
@@ -174,6 +179,37 @@ export function resolveWorkspace(): string {
   return process.cwd();
 }
 
+/** Normalise phases and breakdown keys from a record of an older version. */
+function normaliseTelemetry(parsed: Partial<TelemetryData>): Partial<TelemetryData> {
+  const phases = parsed.phases?.map((phase) =>
+    (phase.variant as string) === "skill-guided"
+      ? { ...phase, variant: "jh-lccst" as BenchVariant }
+      : phase
+  );
+  const breakdown = parsed.breakdown;
+  if (breakdown) {
+    for (const subproject of Object.keys(breakdown)) {
+      const steps = breakdown[subproject] as Record<string, StepMetrics | undefined>;
+      if (steps && steps["skill-guided"]) {
+        const guided = steps["skill-guided"] as StepMetrics;
+        const known = steps["jh-lccst"];
+        breakdown[subproject] = {
+          ...steps,
+          "jh-lccst": known
+            ? {
+                prompt_tokens: known.prompt_tokens + guided.prompt_tokens,
+                completion_tokens: known.completion_tokens + guided.completion_tokens,
+                cache_read_tokens: known.cache_read_tokens + guided.cache_read_tokens
+              }
+            : guided
+        };
+        delete (breakdown[subproject] as Record<string, unknown>)["skill-guided"];
+      }
+    }
+  }
+  return { ...parsed, ...(phases ? { phases } : {}), ...(breakdown ? { breakdown } : {}) };
+}
+
 /** Read a telemetry file. A missing or damaged file starts a new record. */
 export function readTelemetry(targetFile: string): TelemetryData {
   const data = emptyTelemetry();
@@ -187,7 +223,7 @@ export function readTelemetry(targetFile: string): TelemetryData {
     if (content.trim()) {
       const parsed: unknown = JSON.parse(content);
       if (typeof parsed === "object" && parsed !== null) {
-        return { ...data, ...(parsed as Partial<TelemetryData>) };
+        return { ...data, ...normaliseTelemetry(parsed as Partial<TelemetryData>) };
       }
     }
   } catch {
@@ -384,7 +420,8 @@ export function settlePhase(
   const known = data.breakdown?.[phase.subproject]?.[phase.variant] ?? emptyStep();
   const breakdown = { ...data.breakdown };
   breakdown[phase.subproject] = {
-    ...(breakdown[phase.subproject] ?? { plain: emptyStep(), "skill-guided": emptyStep() }),
+    ...(breakdown[phase.subproject] ??
+      Object.fromEntries(BENCH_VARIANTS.map((name) => [name, emptyStep()]))),
     [phase.variant]: {
       prompt_tokens: known.prompt_tokens + usage.promptTokens,
       completion_tokens: known.completion_tokens + usage.completionTokens,

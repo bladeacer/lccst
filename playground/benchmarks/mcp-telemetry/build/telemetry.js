@@ -4,6 +4,8 @@ import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 /** Variable that names the telemetry file of the running workspace. */
 export const TELEMETRY_VARIABLE = "LCCST_TELEMETRY_FILE";
+/** Variant names of the benchmark, in the order of the assignment. */
+export const BENCH_VARIANTS = ["plain", "jh", "lccst", "jh-lccst"];
 /** Manifest of each subproject, which the phase must create. */
 export const PHASE_MANIFESTS = {
     "python-http-server": "pyproject.toml",
@@ -78,6 +80,34 @@ export function resolveWorkspace() {
     }
     return process.cwd();
 }
+/** Normalise phases and breakdown keys from a record of an older version. */
+function normaliseTelemetry(parsed) {
+    const phases = parsed.phases?.map((phase) => phase.variant === "skill-guided"
+        ? { ...phase, variant: "jh-lccst" }
+        : phase);
+    const breakdown = parsed.breakdown;
+    if (breakdown) {
+        for (const subproject of Object.keys(breakdown)) {
+            const steps = breakdown[subproject];
+            if (steps && steps["skill-guided"]) {
+                const guided = steps["skill-guided"];
+                const known = steps["jh-lccst"];
+                breakdown[subproject] = {
+                    ...steps,
+                    "jh-lccst": known
+                        ? {
+                            prompt_tokens: known.prompt_tokens + guided.prompt_tokens,
+                            completion_tokens: known.completion_tokens + guided.completion_tokens,
+                            cache_read_tokens: known.cache_read_tokens + guided.cache_read_tokens
+                        }
+                        : guided
+                };
+                delete breakdown[subproject]["skill-guided"];
+            }
+        }
+    }
+    return { ...parsed, ...(phases ? { phases } : {}), ...(breakdown ? { breakdown } : {}) };
+}
 /** Read a telemetry file. A missing or damaged file starts a new record. */
 export function readTelemetry(targetFile) {
     const data = emptyTelemetry();
@@ -89,7 +119,7 @@ export function readTelemetry(targetFile) {
         if (content.trim()) {
             const parsed = JSON.parse(content);
             if (typeof parsed === "object" && parsed !== null) {
-                return { ...data, ...parsed };
+                return { ...data, ...normaliseTelemetry(parsed) };
             }
         }
     }
@@ -255,7 +285,8 @@ export function settlePhase(data, index, usage, tokenSeen = false) {
     const known = data.breakdown?.[phase.subproject]?.[phase.variant] ?? emptyStep();
     const breakdown = { ...data.breakdown };
     breakdown[phase.subproject] = {
-        ...(breakdown[phase.subproject] ?? { plain: emptyStep(), "skill-guided": emptyStep() }),
+        ...(breakdown[phase.subproject] ??
+            Object.fromEntries(BENCH_VARIANTS.map((name) => [name, emptyStep()]))),
         [phase.variant]: {
             prompt_tokens: known.prompt_tokens + usage.promptTokens,
             completion_tokens: known.completion_tokens + usage.completionTokens,

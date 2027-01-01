@@ -444,7 +444,7 @@ assert(nextPhaseStart(first) === 1000, "the next phase starts at the end of the 
 
 const second = recordPhase(first, {
   subproject: "go-login-crud",
-  variant: "skill-guided",
+  variant: "jh-lccst",
   toTime: 2000,
   sessionId: "ses_1"
 }).data;
@@ -512,10 +512,10 @@ withTempDir((dir) => {
   fs.writeFileSync(path.join(empty, "pyproject.toml"), "[project]\n");
   assert(checkPhase(dir, "python-http-server", "plain").ready === true, "a phase with its manifest may record");
 
-  const go = path.join(dir, "go-login-crud", "skill-guided");
+  const go = path.join(dir, "go-login-crud", "jh-lccst");
   fs.mkdirSync(go, { recursive: true });
   fs.writeFileSync(path.join(go, "go.mod"), "module example\n");
-  assert(checkPhase(dir, "go-login-crud", "skill-guided").ready === true, "each subproject has its own manifest");
+  assert(checkPhase(dir, "go-login-crud", "jh-lccst").ready === true, "each subproject has its own manifest");
   assert(checkPhase(dir, "go-login-crud", "plain").ready === false, "a missing variant is refused");
   assert(checkPhase(dir, "unknown", "plain").ready === true, "an unknown subproject has no rule");
 });
@@ -544,11 +544,11 @@ assert(settled.total_tokens === 915, "the grand total adds every field");
 assert(settled.model_turns === 6, "the record counts the model turns");
 assert(
   settled.breakdown["python-http-server"].plain.prompt_tokens === 100 &&
-    settled.breakdown["go-login-crud"]["skill-guided"].completion_tokens === 5,
+    settled.breakdown["go-login-crud"]["jh-lccst"].completion_tokens === 5,
   "each phase lands in its own subproject and variant"
 );
 assert(
-  settled.breakdown["python-http-server"]["skill-guided"].prompt_tokens === 0,
+  settled.breakdown["python-http-server"]["jh-lccst"].prompt_tokens === 0,
   "a new subproject starts with empty variants"
 );
 
@@ -602,7 +602,7 @@ const tokenSettled = settlePhase(tokenPhase.data, 0, usageOf(10, 1, 5, 1, "token
 assert(tokenSettled.phases[0].token_seen === true, "the phase records that the token was stated");
 const noTokenPhase = recordPhase(tokenSettled, {
   subproject: "python-http-server",
-  variant: "skill-guided",
+  variant: "jh",
   toTime: 2000,
   sessionId: null
 });

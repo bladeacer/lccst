@@ -29,7 +29,7 @@ server.tool(
     "the variant only. Do not pass token values.",
   {
     subproject: z.enum(["python-http-server", "go-login-crud"]),
-    variant: z.enum(["plain", "skill-guided"])
+    variant: z.enum(["plain", "jh", "lccst", "jh-lccst"])
   },
   async (args, extra) => {
     const phase = `${args.subproject} (${args.variant})`;
