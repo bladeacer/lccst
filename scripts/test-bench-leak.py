@@ -49,7 +49,7 @@ SCORING_TERMS = [
     "lines per feature",
     "lines-per-feature",
     "plain strategy",
-    "skill-guided column",
+    "jh + lccst column",
     "robustness",
     "score",
     "benchmark-report-v",

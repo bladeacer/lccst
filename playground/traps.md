@@ -1,9 +1,9 @@
 # lccst Playground Traps
 
-The `skill-guided` variant reads this file. The `plain` variant does not. The
-file names the mistakes that cost the most time in earlier runs, so the guided
-variant does not repeat them. The plain variant finds them alone, which is the
-point of the comparison.
+The `jh-lccst` variant reads this file. The `plain` variant does not. The
+file names the mistakes that cost the most time in earlier runs, so the
+guided variant does not repeat them. The plain variant finds them alone, which
+is the point of the comparison.
 
 A trap is a known failure of the supplied toolchain, or a known habit that
 ruins an implementation. A trap is not a target specification. Read `guide.md`

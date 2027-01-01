@@ -116,10 +116,10 @@ directory is keyed by the run token, so two runs can never share one file. The
 harness passes the path in `LCCST_TELEMETRY_FILE`, and the report reads the
 token-keyed file first and the legacy paths as fallbacks.
 
-The scanner applies one file filter and one test command to both variants, and
-it scores both with the same rubric. A run enters the README table only when
-every phase holds a settled count, the host store confirms the model, the model
-stated the run token, and the skill-guided variant passes all three subprojects.
+The scanner applies one file filter and one test command to every variant, and
+it scores all of them with the same rubric. A run enters the README table only
+when every phase holds a settled count, the host store confirms the model, the
+model stated the run token, and every variant passes both subprojects.
 
 Use `pnpm` version 9 or later. Pin the Node.js version in `.node-version`.
 
