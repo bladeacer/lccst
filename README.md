@@ -429,27 +429,27 @@ variant and not the other.
 ### Benchmark Results
 
 > **Legend:** ART stands for Agent Runtime Tokens. A negative ART overhead
-> (e.g. `-12%`) means the skill-guided variant used fewer runtime tokens than
+> (e.g. `-12%`) means the `jh-lccst` variant used fewer runtime tokens than
 > the plain variant -- token savings gained by avoiding repetitive
-> error-fix cycles. FCT (File Context Tokens) is the context overhead of the
-> files the model reads.
+> error-fix cycles. FCT (File Context Tokens) is the context overhead of
+> the files the model reads.
 
 <!-- BENCHMARK_RESULTS_START -->
 
 #### my-endpoint/kilo2/glm-5.3-flash: skill version v4.11.0
 
-| Provider | Harness | Harness Version | Model | Skill Layer | Context Tools (MCP) | Subproject | Plain Score | Skill-Guided | Test Status | FCT (Plain) | FCT (Guided) | ART (Plain) | ART (Guided) |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `my-endpoint` | **kilo2** | `v0.0.0-v2-393` | `glm-5.3-flash` | `v4.11.0` | `lccst-telemetry` | **python-http-server** | 66/100 | **83/100** | PASSED | 1,268 | 1,125 | 90,930 | 408,329 |
-| `my-endpoint` | **kilo2** | `v0.0.0-v2-393` | `glm-5.3-flash` | `v4.11.0` | `lccst-telemetry` | **go-login-crud** | 89/100 | **100/100** | PASSED | 2,435 | 2,490 | 260,290 | 1,142,997 |
+| Provider | Harness | Harness Version | Model | Skill Layer | Context Tools (MCP) | Subproject | Plain Score | jh | lccst | jh + lccst | Test Status | FCT (Plain) | FCT (jh + lccst) | ART (Plain) | ART (jh + lccst) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `my-endpoint` | **kilo2** | `v0.0.0-v2-393` | `glm-5.3-flash` | `v4.11.0` | `lccst-telemetry` | **python-http-server** | 66/100 | 0/100 | 0/100 | **83/100** | PASSED | 1,268 | 1,125 | 90,930 | 408,329 |
+| `my-endpoint` | **kilo2** | `v0.0.0-v2-393` | `glm-5.3-flash` | `v4.11.0` | `lccst-telemetry` | **go-login-crud** | 89/100 | 0/100 | 0/100 | **100/100** | PASSED | 2,435 | 2,490 | 260,290 | 1,142,997 |
 | **Summary** | | | | | **Workspace Totals / Avg** | **78/100** | **92/100** | **2/2 Passed** | **3,703** | **3,615** | **351,220** | **1,551,326** |
 
-> **Highest ART subproject:** `go-login-crud` consumed the most guided runtime
+> **Highest ART subproject:** `go-login-crud` consumed the most jh + lccst
+> runtime tokens.
+> **Highest FCT subproject:** `go-login-crud` consumed the most jh + lccst FCT
 > tokens.
-> **Highest FCT subproject:** `go-login-crud` consumed the most guided FCT
-> tokens.
-> Skill-guided implementation used **-2%** more FCT and **+342%** more ART
-> compared to plain implementation across the workspace suite.
+> The jh + lccst variant used **-2%** more FCT and **+342%** more ART compared
+> to the plain variant across the workspace suite.
 
 
 ### Benchmark Summary

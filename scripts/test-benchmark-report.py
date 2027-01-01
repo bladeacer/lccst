@@ -117,7 +117,7 @@ class FileFilterTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
-        self.variant = self.root / "skill-guided"
+        self.variant = self.root / "jh-lccst"
         (self.variant / "src").mkdir(parents=True)
         (self.variant / "tests").mkdir()
         (self.variant / "node_modules" / "left-pad").mkdir(parents=True)
@@ -547,7 +547,7 @@ class TelemetryFileTest(unittest.TestCase):
             "total_tokens": 10,
             "phases": [
                 {"subproject": "go-login-crud", "variant": "plain", "settled": False},
-                {"subproject": "go-login-crud", "variant": "skill-guided", "settled": True,
+                {"subproject": "go-login-crud", "variant": "jh-lccst", "settled": True,
                  "model": "opencode/x", "token_seen": True},
             ],
         })
@@ -678,9 +678,13 @@ ROBUSTNESS_TABLE = """## Robustness Metrics
 | Project Submodule Target | Strategy Variant | Files | Lines | Tokens | Unit Test Standing | Robustness Score |
 |---|---|:-:|:-:|:-:|:-:|:-:|
 | **python-http-server** | Plain Strategy | 3 | 60 | 400 | `PASSED` | **31%** |
-| **python-http-server** | Skill-Guided | 4 | 197 | 1407 | `PASSED` | **100%** |
+| **python-http-server** | jh | 3 | 70 | 500 | `PASSED` | **41%** |
+| **python-http-server** | lccst | 4 | 90 | 700 | `PASSED` | **61%** |
+| **python-http-server** | jh + lccst | 4 | 197 | 1407 | `PASSED` | **100%** |
 | **go-login-crud** | Plain Strategy | 2 | 11 | 65 | `FAILED (code 1)` | **22%** |
-| **go-login-crud** | Skill-Guided | 5 | 172 | 1157 | `ERROR: timed out` | **74%** |
+| **go-login-crud** | jh | 2 | 15 | 90 | `FAILED (code 1)` | **24%** |
+| **go-login-crud** | lccst | 3 | 40 | 200 | `ERROR: timed out` | **34%** |
+| **go-login-crud** | jh + lccst | 5 | 172 | 1157 | `ERROR: timed out` | **74%** |
 """
 
 
@@ -696,8 +700,12 @@ class RobustnessTableTest(unittest.TestCase):
         python, go = projects
         self.assertEqual(python.name, "python-http-server")
         self.assertEqual(python.fct_plain, 400)
+        self.assertEqual(python.fct_jh, 500)
+        self.assertEqual(python.fct_lccst, 700)
         self.assertEqual(python.fct_guided, 1407)
         self.assertEqual(python.plain_score, 31)
+        self.assertEqual(python.jh_score, 41)
+        self.assertEqual(python.lccst_score, 61)
         self.assertEqual(python.guided_score, 100)
         self.assertEqual(go.fct_plain, 65)
         self.assertEqual(go.fct_guided, 1157)
@@ -705,7 +713,26 @@ class RobustnessTableTest(unittest.TestCase):
     def test_the_status_is_read_from_the_status_column(self):
         python, go = self.parse(ROBUSTNESS_TABLE)
         self.assertEqual(python.guided_test_status, "passed")
+        self.assertEqual(python.jh_test_status, "passed")
+        self.assertEqual(python.lccst_test_status, "passed")
         self.assertEqual(go.plain_test_status, "failed")
+        self.assertEqual(go.guided_test_status, "error")
+
+    def test_a_two_row_report_still_parses(self):
+        """A report of an older run holds plain and jh + lccst rows only."""
+        legacy = ROBUSTNESS_TABLE.replace(
+            "| **python-http-server** | jh | 3 | 70 | 500 | `PASSED` | **41%** |\n"
+            "| **python-http-server** | lccst | 4 | 90 | 700 | `PASSED` | **61%** |\n",
+            "",
+        ).replace(
+            "| **go-login-crud** | jh | 2 | 15 | 90 | `FAILED (code 1)` | **24%** |\n"
+            "| **go-login-crud** | lccst | 3 | 40 | 200 | `ERROR: timed out` | **34%** |\n",
+            "",
+        )
+        python, go = self.parse(legacy)
+        self.assertEqual(python.plain_score, 31)
+        self.assertEqual(python.guided_score, 100)
+        self.assertEqual(python.jh_score, 0)
         self.assertEqual(go.guided_test_status, "error")
 
     def test_a_grown_table_does_not_shift_the_reading(self):
@@ -717,8 +744,12 @@ class RobustnessTableTest(unittest.TestCase):
             "|---|---|:-:|:-:|:-:|:-:|:-:|",
             "|---|---|:-:|:-:|:-:|:-:|:-:|:-:|",
         ).replace("| 3 | 60 | 400 |", "| 3 | 60 | x | 400 |").replace(
+            "| 3 | 70 | 500 |", "| 3 | 70 | x | 500 |"
+        ).replace("| 4 | 90 | 700 |", "| 4 | 90 | x | 700 |").replace(
             "| 4 | 197 | 1407 |", "| 4 | 197 | x | 1407 |"
         ).replace("| 2 | 11 | 65 |", "| 2 | 11 | x | 65 |").replace(
+            "| 2 | 15 | 90 |", "| 2 | 15 | x | 90 |"
+        ).replace("| 3 | 40 | 200 |", "| 3 | 40 | x | 200 |").replace(
             "| 5 | 172 | 1157 |", "| 5 | 172 | x | 1157 |"
         )
         python, go = self.parse(grown)
@@ -735,7 +766,10 @@ class RobustnessTableTest(unittest.TestCase):
 def make_report(**overrides):
     """Build one report for the gate tests."""
     projects = [
-        table.ProjectResult(name, 30, 100, True, 400, 1200, 20000, 30000, "passed", "passed")
+        table.ProjectResult(
+            name, 30, 40, 60, 100, True, 400, 500, 700, 1200, 20000, 21000, 25000, 30000,
+            "passed", "passed", "passed", "passed",
+        )
         for name in table.PROJECTS
     ]
     values = {
@@ -825,7 +859,8 @@ class GateTest(unittest.TestCase):
         report = make_report()
         report.projects.append(
             table.ProjectResult(
-                "legacy-subproject", 100, 100, True, 1, 1, 1, 1, "passed", "passed"
+                "legacy-subproject", 100, 100, 100, 100, True, 1, 1, 1, 1, 1, 1, 1, 1,
+                "passed", "passed", "passed", "passed"
             )
         )
         self.assertFalse(report.is_usable)
@@ -1203,7 +1238,7 @@ class ReportTextTest(unittest.TestCase):
         The note text of the report and the note pattern of the gate must stay
         one pair. A pattern that lags behind the emitter leaves the gate open.
         """
-        text = self.build(scanner.empty_telemetry(), contamination={("go-login-crud", "skill-guided")})
+        text = self.build(scanner.empty_telemetry(), contamination={("go-login-crud", "jh-lccst")})
         states = table.read_note_states(text)
         self.assertEqual(states["contaminated"], "yes")
 
@@ -1217,7 +1252,7 @@ class ReportTextTest(unittest.TestCase):
         ]
         record["measured_breakdown"] = True
         record["total_tokens"] = 500
-        text = self.build(record, contamination={("python-http-server", "skill-guided")})
+        text = self.build(record, contamination={("python-http-server", "jh-lccst")})
         report = table.parse_report(text, "opencode-opencode-ling-free")
         assert report is not None
         self.assertEqual(report.contaminated, "yes")
@@ -1450,63 +1485,75 @@ class ContaminationTest(unittest.TestCase):
         pair = {
             "python-http-server": {
                 "plain": self.result(3, 60, 100, 400),
-                "skill-guided": self.result(3, 60, 100, 400),
+                "jh-lccst": self.result(3, 60, 100, 400),
             },
             "go-login-crud": {
                 "plain": self.result(2, 50, 50, 300),
-                "skill-guided": self.result(2, 50, 50, 300),
+                "jh-lccst": self.result(2, 50, 50, 300),
             },
         }
         self.assertEqual(
             scanner.check_contamination(pair),
-            {("python-http-server", "skill-guided"),
-             ("go-login-crud", "skill-guided")},
+            {("python-http-server", "jh-lccst"),
+             ("go-login-crud", "jh-lccst")},
         )
 
     def test_a_different_implementation_is_not_flagged(self):
         pair = {
             "python-http-server": {
                 "plain": self.result(3, 60, 100, 400),
-                "skill-guided": self.result(4, 80, 100, 500),
+                "jh-lccst": self.result(4, 80, 100, 500),
             },
             "go-login-crud": {
                 "plain": self.result(2, 50, 50, 300),
-                "skill-guided": self.result(2, 50, 50, 300),
+                "jh-lccst": self.result(2, 50, 50, 300),
             },
         }
         flag = scanner.check_contamination(pair)
-        self.assertNotIn(("python-http-server", "skill-guided"), flag)
-        self.assertIn(("go-login-crud", "skill-guided"), flag)
+        self.assertNotIn(("python-http-server", "jh-lccst"), flag)
+        self.assertIn(("go-login-crud", "jh-lccst"), flag)
 
     def test_a_copied_test_file_alone_is_not_contamination(self):
         """Both variants write a test file, so the total must not decide."""
         pair = {
             "python-http-server": {
                 "plain": self.result(2, 60, 100, 400),
-                "skill-guided": self.result(2, 60, 130, 430),
+                "jh-lccst": self.result(2, 60, 130, 430),
             },
             "go-login-crud": {
                 "plain": self.result(2, 50, 50, 300),
-                "skill-guided": self.result(2, 50, 50, 300),
+                "jh-lccst": self.result(2, 50, 50, 300),
             },
         }
         flag = scanner.check_contamination(pair)
-        self.assertNotIn(("python-http-server", "skill-guided"), flag)
+        self.assertNotIn(("python-http-server", "jh-lccst"), flag)
 
     def test_an_empty_variant_is_never_flagged(self):
         pair = {
             "python-http-server": {
                 "plain": self.result(0, 0, 0, 0),
-                "skill-guided": self.result(0, 0, 0, 0),
+                "jh-lccst": self.result(0, 0, 0, 0),
             },
             "go-login-crud": {
                 "plain": self.result(2, 50, 50, 300),
-                "skill-guided": self.result(2, 50, 50, 300),
+                "jh-lccst": self.result(2, 50, 50, 300),
             },
         }
         flag = scanner.check_contamination(pair)
-        self.assertNotIn(("python-http-server", "skill-guided"), flag)
-        self.assertIn(("go-login-crud", "skill-guided"), flag)
+        self.assertNotIn(("python-http-server", "jh-lccst"), flag)
+        self.assertIn(("go-login-crud", "jh-lccst"), flag)
+
+    def test_a_single_skill_variant_is_checked_too(self):
+        """Every non-plain variant takes part in the contamination check."""
+        pair = {
+            "python-http-server": {
+                "plain": self.result(3, 60, 100, 400),
+                "jh": self.result(3, 60, 100, 400),
+                "lccst": self.result(4, 80, 100, 500),
+            },
+        }
+        flag = scanner.check_contamination(pair)
+        self.assertEqual(flag, {("python-http-server", "jh")})
 
 
 def main():

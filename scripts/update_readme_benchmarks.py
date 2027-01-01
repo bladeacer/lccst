@@ -50,18 +50,26 @@ class ProjectResult:
 
     name: str
     plain_score: int
+    jh_score: int
+    lccst_score: int
     guided_score: int
     test_passed: bool
     fct_plain: int
+    fct_jh: int
+    fct_lccst: int
     fct_guided: int
     art_plain: int
+    art_jh: int
+    art_lccst: int
     art_guided: int
     plain_test_status: str = "unknown"
+    jh_test_status: str = "unknown"
+    lccst_test_status: str = "unknown"
     guided_test_status: str = "unknown"
 
     @property
     def test_status(self) -> str:
-        """Return the test status of the skill-guided variant."""
+        """Return the test status of the jh + lccst variant."""
         return self.guided_test_status
 
 
@@ -131,6 +139,10 @@ class BenchmarkReport:
         return all(
             project.plain_test_status == "passed"
             and project.guided_test_status == "passed"
+            # A report of an older run holds no jh or lccst row. A report that
+            # carries the rows must pass them too.
+            and project.jh_test_status in ("passed", "unknown")
+            and project.lccst_test_status in ("passed", "unknown")
             for project in self.projects
         )
 
@@ -161,18 +173,6 @@ class BenchmarkReport:
     @property
     def total_fct_plain(self) -> int:
         return sum(p.fct_plain for p in self.projects)
-
-    @property
-    def heaviest_project(self) -> str:
-        if not self.projects:
-            return ""
-        return max(self.projects, key=lambda p: p.art_guided).name
-
-    @property
-    def heaviest_fct_project(self) -> str:
-        if not self.projects:
-            return ""
-        return max(self.projects, key=lambda p: p.fct_guided).name
 
     @property
     def passed_count(self) -> int:
@@ -401,35 +401,80 @@ def _parse_robustness_section(
         ps_m = SCORE_RE.search(cells[score_at])
         plain_score = int(ps_m.group(1)) if ps_m else 0
         fct_p = _parse_int(cells[tokens_at])
+        plain_status = read_test_status(cells[status_at])
 
-        if i + 1 >= len(data_lines):
-            break
+        # A current report holds four rows per project: plain, jh, lccst, and
+        # jh + lccst, in the order of VARIANT_LABELS. A report of an older run
+        # holds plain and guided rows only. A continuation row names one of
+        # the other variants in its second cell.
+        labels = {"jh", "lccst", "jh + lccst", "skill-guided"}
 
-        g_cells = [c.strip() for c in data_lines[i + 1].split("|")[1:-1]]
-        if len(g_cells) <= max(tokens_at, status_at, score_at):
+        def row_at(offset):
+            if i + offset >= len(data_lines):
+                return None
+            candidate = [c.strip() for c in data_lines[i + offset].split("|")[1:-1]]
+            if len(candidate) <= max(tokens_at, status_at, score_at):
+                return None
+            if candidate[1].lower() not in labels:
+                return None
+            return candidate
+
+        jh_cells = row_at(1)
+        lccst_cells = row_at(2) if jh_cells is not None else None
+        guided_cells = row_at(3) if lccst_cells is not None else None
+        if guided_cells is None:
+            # A report of an older run holds plain and guided rows only.
+            guided_cells = jh_cells
+            jh_cells = None
+            lccst_cells = None
+        if guided_cells is None:
             i += 1
             continue
 
-        gs_m = SCORE_RE.search(g_cells[score_at])
+        gs_m = SCORE_RE.search(guided_cells[score_at])
         guided_score = int(gs_m.group(1)) if gs_m else 0
-        fct_g = _parse_int(g_cells[tokens_at])
-        test_passed = "PASSED" in g_cells[status_at].upper()
+        fct_g = _parse_int(guided_cells[tokens_at])
+        guided_status = read_test_status(guided_cells[status_at])
+
+        jh_score = lccst_score = 0
+        fct_jh = fct_lccst = 0
+        jh_status = lccst_status = "unknown"
+        if jh_cells is not None:
+            js_m = SCORE_RE.search(jh_cells[score_at])
+            if js_m:
+                jh_score = int(js_m.group(1))
+                fct_jh = _parse_int(jh_cells[tokens_at])
+                jh_status = read_test_status(jh_cells[status_at])
+        if lccst_cells is not None:
+            ls_m = SCORE_RE.search(lccst_cells[score_at])
+            if ls_m:
+                lccst_score = int(ls_m.group(1))
+                fct_lccst = _parse_int(lccst_cells[tokens_at])
+                lccst_status = read_test_status(lccst_cells[status_at])
 
         projects.append(
             ProjectResult(
                 name=proj_name,
                 plain_score=plain_score,
+                jh_score=jh_score,
+                lccst_score=lccst_score,
                 guided_score=guided_score,
-                test_passed=test_passed,
+                test_passed=guided_status == "passed",
                 fct_plain=fct_p,
+                fct_jh=fct_jh,
+                fct_lccst=fct_lccst,
                 fct_guided=fct_g,
                 art_plain=0,
+                art_jh=0,
+                art_lccst=0,
                 art_guided=0,
-                plain_test_status=read_test_status(cells[status_at]),
-                guided_test_status=read_test_status(g_cells[status_at]),
+                plain_test_status=plain_status,
+                jh_test_status=jh_status,
+                lccst_test_status=lccst_status,
+                guided_test_status=guided_status,
             )
         )
-        i += 2
+        i += 4 if jh_cells is not None else 2
 
     return projects
 
@@ -474,7 +519,20 @@ def _fill_art_values(
         art_m = ART_RE.search(cells[-1])
         if art_m:
             art = int(art_m.group(1))
-            key = "plain" if "plain" in var else "guided"
+            if "plain" in var:
+                key = "plain"
+            elif "jh" in var and "lccst" in var:
+                key = "guided"
+            elif "jh" in var:
+                key = "jh"
+            elif "lccst" in var:
+                key = "lccst"
+            elif "guided" in var:
+                # A report of an older run labels the guided row
+                # `Skill-Guided Routine`.
+                key = "guided"
+            else:
+                continue
             art_data.setdefault(proj_name, {})[key] = art
 
     for p in projects:
@@ -482,11 +540,15 @@ def _fill_art_values(
         if pname in art_data:
             p.art_plain = art_data[pname].get("plain", 0)
             p.art_guided = art_data[pname].get("guided", 0)
+            p.art_jh = art_data[pname].get("jh", 0)
+            p.art_lccst = art_data[pname].get("lccst", 0)
         else:
             for k, v in art_data.items():
                 if k.lower() == pname.lower():
                     p.art_plain = v.get("plain", 0)
                     p.art_guided = v.get("guided", 0)
+                    p.art_jh = v.get("jh", 0)
+                    p.art_lccst = v.get("lccst", 0)
                     break
 
 
@@ -671,7 +733,7 @@ def regression_warning(r: BenchmarkReport) -> str | None:
     """Return a warning when a guided score falls below its plain score.
 
     A near-equal result must stay in the ranking. The warning names each
-    subproject where the skill-guided variant scored lower than the plain
+    subproject where the jh + lccst variant scored lower than the plain
     variant.
     """
     weak = [
@@ -681,7 +743,7 @@ def regression_warning(r: BenchmarkReport) -> str | None:
     ]
     if not weak:
         return None
-    return "the skill-guided variant scored below the plain variant: " + ", ".join(weak)
+    return "the jh + lccst variant scored below the plain variant: " + ", ".join(weak)
 
 
 def pick_top_n(
@@ -788,13 +850,14 @@ def generate_table(reports: list[BenchmarkReport]) -> str:
         header = (
             "| Provider | Harness | Harness Version | Model | Skill Layer "
             "| Context Tools (MCP) | Subproject "
-            "| Plain Score | Skill-Guided | Test Status "
-            "| FCT (Plain) | FCT (Guided) "
-            "| ART (Plain) | ART (Guided) |"
+            "| Plain Score | jh | lccst | jh + lccst | Test Status "
+            "| FCT (Plain) | FCT (jh + lccst) "
+            "| ART (Plain) | ART (jh + lccst) |"
         )
         sep = (
             "| :--- | :--- | :--- | :--- | :--- | :--- | :--- "
-            "| :---: | :---: | :---: | :---: | :---: | :---: | :---: |"
+            "| :---: | :---: | :---: | :---: | :---: "
+            "| :---: | :---: | :---: | :---: |"
         )
         parts.append(header)
         parts.append(sep)
@@ -810,6 +873,8 @@ def generate_table(reports: list[BenchmarkReport]) -> str:
                 f"| `{report.context_tools}` "
                 f"| **{proj.name}** "
                 f"| {proj.plain_score}/100 "
+                f"| {proj.jh_score}/100 "
+                f"| {proj.lccst_score}/100 "
                 f"| **{proj.guided_score}/100** "
                 f"| {status} "
                 f"| {fmt_int(proj.fct_plain)} "
@@ -823,8 +888,12 @@ def generate_table(reports: list[BenchmarkReport]) -> str:
         avg_p = f"{report.avg_plain_score:.0f}"
         avg_g = f"{report.avg_guided_score:.0f}"
         passed = report.passed_count
-        heavy_art = report.heaviest_project
-        heavy_fct = report.heaviest_fct_project
+        heavy_art = max(
+            (p for p in report.projects), key=lambda p: p.art_guided, default=None
+        )
+        heavy_fct = max(
+            (p for p in report.projects), key=lambda p: p.fct_guided, default=None
+        )
 
         summary = (
             f"| **Summary** | | | | | **Workspace Totals / Avg** "
@@ -841,26 +910,28 @@ def generate_table(reports: list[BenchmarkReport]) -> str:
         fg = report.total_fct_guided
         ap = report.total_art_plain
         ag = report.total_art_guided
-        parts.append(
-            f"> **Highest ART subproject:** `{heavy_art}` "
-            f"consumed the most guided runtime tokens."
-        )
-        parts.append(
-            f"> **Highest FCT subproject:** `{heavy_fct}` "
-            f"consumed the most guided FCT tokens."
-        )
+        if heavy_art:
+            parts.append(
+                f"> **Highest ART subproject:** `{heavy_art.name}` "
+                f"consumed the most jh + lccst runtime tokens."
+            )
+        if heavy_fct:
+            parts.append(
+                f"> **Highest FCT subproject:** `{heavy_fct.name}` "
+                f"consumed the most jh + lccst FCT tokens."
+            )
         if ap == 0:
             parts.append(
-                f"> Skill-guided implementation used **{pct_delta(fp, fg)}%** "
+                f"> The jh + lccst variant used **{pct_delta(fp, fg)}%** "
                 f"more FCT while maintaining a clean, zero-waste baseline "
                 f"execution loop on the runtime tracking proxy across the "
                 f"workspace suite."
             )
         else:
             parts.append(
-                f"> Skill-guided implementation used **{pct_delta(fp, fg)}%** "
+                f"> The jh + lccst variant used **{pct_delta(fp, fg)}%** "
                 f"more FCT and **{pct_delta(ap, ag)}%** more ART "
-                f"compared to plain implementation across the "
+                f"compared to the plain variant across the "
                 f"workspace suite."
             )
         parts.append("")

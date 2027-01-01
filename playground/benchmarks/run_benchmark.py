@@ -54,18 +54,14 @@ PROJECTS = {
     },
 }
 
-# Order of the report tables. The classic score table keeps the two-column
-# shape that the README generator reads. The guided column comes from the
-# jh + lccst variant, so both scored columns use the same rubric.
+# Order of the report tables. The score tables hold every variant, so the
+# rubric scores each variant the same way.
 PROJECT_ORDER = ["python-http-server", "go-login-crud"]
-VARIANTS = ["plain", "skill-guided"]
+VARIANTS = ["plain", "jh", "lccst", "jh-lccst"]
 
-# Every variant that a run measures. The jh and lccst columns are reported in
-# the overview only, so a report has no score for a single skill alone.
-SKILL_VARIANTS = ["plain", "jh", "lccst", "jh-lccst"]
+# Every variant that a run measures. Every variant gets a score column.
 VARIANT_LABELS = {
     "plain": "Plain",
-    "skill-guided": "Skill-Guided",
     "jh": "jh",
     "lccst": "lccst",
     "jh-lccst": "jh + lccst",
@@ -218,8 +214,8 @@ def is_test_file(path):
 def collect_source_files(directory):
     """List the source files of one variant directory.
 
-    The function applies one filter to both variants, so the plain column and
-    the skill-guided column count the same kinds of file. It prunes installed
+    The function applies one filter to every variant, so all columns count
+    the same kinds of file. It prunes installed
     and generated directories, and it returns an empty list when the directory
     does not exist.
     """
@@ -894,21 +890,12 @@ def passed_phase_count(record):
 
 
 def variant_directory(project, variant):
-    """Return the directory that holds the files of one variant.
-
-    The classic guided column reads the `jh-lccst` directory when the run
-    holds one. An older run that holds only `skill-guided` still reads that
-    directory, so earlier reports stay reproducible.
-    """
-    if variant == "skill-guided":
-        guided = WORKSPACE / project / "jh-lccst"
-        if guided.is_dir():
-            return guided
+    """Return the directory that holds the files of one variant."""
     return WORKSPACE / project / variant
 
 
 def collect_results(install):
-    """Measure the two scored variants of every subproject."""
+    """Measure the four variants of every subproject."""
     results = {}
     for project in PROJECT_ORDER:
         info = PROJECTS[project]
@@ -923,13 +910,13 @@ def collect_results(install):
 def collect_skill_variants():
     """Measure the files of every variant without a test run or a score.
 
-    The overview lists all four variants of a run. The scored table above
-    keeps two columns, so the README generator can still read a report.
+    The overview lists all variants of a run. The scored table above scores
+    every variant with the same rubric.
     """
     overview = {}
     for project in PROJECT_ORDER:
         overview[project] = {}
-        for variant in SKILL_VARIANTS:
+        for variant in VARIANTS:
             overview[project][variant] = measure_files(
                 WORKSPACE / project / variant
             )
@@ -983,16 +970,16 @@ def generate_markdown(results, provider, harness, model, model_id, agent_tag,
     the prompt, the tool list, and the token accounting. A report that names no
     version cannot be reproduced.
 
-    The classic score table keeps its two columns so the README generator can
-    read it. The guided column is the jh + lccst variant. An overview section
-    lists all four variants without a score.
+    The score table scores every variant with the same rubric. The summary
+    table compares the plain variant with the jh + lccst variant. An overview
+    section lists all variants without a score.
 
     contamination: set of (project, variant) pairs that look contaminated.
     """
     plain_fct = sum(results[p]["plain"]["total_tokens"] for p in PROJECT_ORDER)
-    guided_fct = sum(results[p]["skill-guided"]["total_tokens"] for p in PROJECT_ORDER)
+    guided_fct = sum(results[p]["jh-lccst"]["total_tokens"] for p in PROJECT_ORDER)
     plain_lines = sum(results[p]["plain"]["impl_lines"] for p in PROJECT_ORDER)
-    guided_lines = sum(results[p]["skill-guided"]["impl_lines"] for p in PROJECT_ORDER)
+    guided_lines = sum(results[p]["jh-lccst"]["impl_lines"] for p in PROJECT_ORDER)
     token_diff = guided_fct - plain_fct
     token_pct = (token_diff / max(plain_fct, 1)) * 100
     versions = detect_tool_versions()
@@ -1008,8 +995,8 @@ def generate_markdown(results, provider, harness, model, model_id, agent_tag,
 
     notes = [
         "> **Four variants.** A run measures `plain`, `jh`, `lccst`, and "
-        "`jh-lccst`. The score table compares `plain` with `jh + lccst`. The "
-        "overview lists all four without a score."
+        "`jh-lccst`. The score table scores every variant with the same "
+        "rubric. The summary table compares `plain` with `jh + lccst`."
     ]
     notes.append(model_note(model_id or model, record["models"]))
     notes.append(prompt_note(record["prompt_verified"], read_prompt_token(WORKSPACE)))
@@ -1085,7 +1072,7 @@ Both columns were measured with the same file filter and the same test command,
 so the delta is a difference between two implementations and not between two
 rules.
 
-| Metric Dimension | Plain Strategy | Skill-Guided Routine | Delta Variance |
+| Metric Dimension | Plain Strategy | jh + lccst | Delta Variance |
 |---|:-:|:-:|:-:|
 | File-Content Tokens (FCT) | {plain_fct} | {guided_fct} | {token_diff:+d} ({token_pct:+.0f}%) |
 | Total Program Lines | {plain_lines} | {guided_lines} | {guided_lines - plain_lines:+d} |
@@ -1125,7 +1112,7 @@ behavioural proof in this report.
     for project in PROJECT_ORDER:
         for variant in VARIANTS:
             data = results[project][variant]
-            label = "Plain Strategy" if variant == "plain" else "Skill-Guided"
+            label = "Plain Strategy" if variant == "plain" else VARIANT_LABELS[variant]
             score = compute_robustness_score(data, project)
             md += (
                 f"| **{project}** | {label} | {data['file_count']} | "
@@ -1159,7 +1146,7 @@ The jh and lccst columns show what each skill produced on its own.
 | --- | --- | ---: | ---: | ---: |
 """
         for project in PROJECT_ORDER:
-            for variant in SKILL_VARIANTS:
+            for variant in VARIANTS:
                 data = overview[project][variant]
                 md += (
                     f"| {project} | {VARIANT_LABELS[variant]} | {data['file_count']} | "
